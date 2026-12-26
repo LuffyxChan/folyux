@@ -260,6 +260,11 @@ function SECTIONS.shelf(self, add)
     add{ id = "goal", text = "Books to finish this year", words = "yearly goal", value = goal and tostring(goal) or "No goal", callback = function()
         require("folyux_stats").askGoal(function() self:refresh() end)
     end }
+    local streak = require("folyux_stats").short().streak
+    add{ id = "streak", text = "Days in a row", note = "Bring your streak along from another app", words = "streak freeze simpleui",
+        value = streak == 1 and "1 day" or streak .. " days", callback = function()
+            require("folyux_stats").askStreak(ui, function() self:refresh() end)
+        end }
     if not ui.document then
         add{ id = "folders", text = "Browse files and folders", callback = function()
             self:closeAll()

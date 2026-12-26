@@ -113,8 +113,12 @@ function StatsPage:build(width, height)
     local function number(value, label)
         return UI.center(third, px(62), VerticalGroup:new{ UI.text(value, "serif", 21, third), UI.text(label, "sans", 12, third, UI.GRAY) })
     end
+    self.cells.streak = UI.Tap:new{
+        callback = function() self.dialog = Stats.askStreak(self.ui, function() self:refresh() end) end,
+        number(stats.streak == 1 and "1 day" or stats.streak .. " days", "in a row ›"),
+    }
     local top = HorizontalGroup:new{
-        number(Stats.duration(stats.today), "today"), number(stats.streak == 1 and "1 day" or stats.streak .. " days", "in a row"),
+        number(Stats.duration(stats.today), "today"), self.cells.streak,
         number(Stats.duration(Stats.year(stats.year)), "in " .. stats.year),
     }
     self.cells.goal = UI.Tap:new{

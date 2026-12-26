@@ -12,6 +12,7 @@ local DEFAULTS = {
     library_view = "covers",    -- or "list"
     library_order = "title",    -- "title", "read", "added", "author" or "series"
     -- goal: books to finish this year, not set at first
+    -- streak: { days, date } brought along from another app, not set at first
     timing = false,             -- write start and page-turn times to a file
 }
 

@@ -88,7 +88,7 @@ return function(S, h)
         { "wifi", "wifi", "wifi" }, { "wi-fi", "wifi", "wifi" }, { "phone", "phone", "wifi" }, { "sync", "feature_kosync", "features" },
         { "dictionary", "dictionaries", "notes" }, { "wikipedia", "wikipedia_settings", "notes" }, { "export", "exporter", "notes" },
         { "language", "language", "device" }, { "time before sleep", "sleep", "device" }, { "clock", "clock", "device" }, { "keyboard", "keyboard_layout", "device" },
-        { "sort", "sort_by", "shelf" }, { "statistics", "stats", "shelf" }, { "plugins", "plugin_management", "extras" }, { "news", "feature_newsdownloader", "features" },
+        { "sort", "sort_by", "shelf" }, { "statistics", "stats", "shelf" }, { "streak", "streak", "shelf" }, { "plugins", "plugin_management", "extras" }, { "news", "feature_newsdownloader", "features" },
         { "restart", "restart_koreader", "about" }, { "exit", "exit", "about" }, { "contents", "contents", "book", true }, { "bookmark", "bookmarks", "book", true },
     }
     local ROWS_FOR_FILES = { stats = true, phone = true, sort_by = true }

@@ -79,7 +79,7 @@ These come on top of what KOReader and the plugins already do.
   <tr>
     <td>Single page, two pages from odd or even numbers, or a long strip. Odd or even is remembered for each series.</td>
     <td>Scan the code and send books or manga over your home Wi-Fi. No cable or app needed.</td>
-    <td>Time read today, days in a row and a yearly goal, next to a calendar.</td>
+    <td>Time read today, days in a row and a yearly goal, next to a calendar. You can bring your streak along from another app.</td>
   </tr>
 </table>
 

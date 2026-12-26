@@ -21,6 +21,18 @@ local function midnight(ago)
     return os.time{ year = d.year, month = d.month, day = d.day - ago, hour = 0 }
 end
 
+-- A streak brought along from elsewhere: so many days in a row up to a date. It counts on from there for
+-- as long as each day since then has been read on; after a gap only the real days count again.
+local function withEarlier(streak, today)
+    local set = Prefs.get("streak")
+    local y, m, d = tostring(set and set.date):match("^(%d+)-(%d+)-(%d+)$")
+    if not y then return streak end
+    local ago = math.floor((midnight(0) - os.time{ year = y, month = m, day = d, hour = 0 }) / 86400 + 0.5)
+    if ago < 0 then return streak end -- the clock was put back
+    local since = ago == 0 and 0 or ago - 1 + (today > 0 and 1 or 0)
+    return streak >= since and math.max(streak, since + set.days) or streak
+end
+
 function Stats.short()
     local out = ask(function(conn)
         local function seconds(from, to)
@@ -34,6 +46,7 @@ function Stats.short()
         return { today = today, streak = streak }
     end) or { today = 0, streak = 0 }
     local year = os.date("*t").year
+    out.counted, out.streak = out.streak, withEarlier(out.streak, out.today)
     out.year, out.finished, out.goal = year, require("folyux_index").finishedIn(year), Prefs.get("goal")
     return out
 end
@@ -93,6 +106,30 @@ function Stats.askGoal(done)
         end,
         callback = function(spin)
             Prefs.set("goal", spin.value)
+            done()
+        end,
+    }
+    require("ui/uimanager"):show(dialog)
+    return dialog
+end
+
+function Stats.askStreak(ui, done)
+    -- What was read in the open book just now counts for today.
+    if ui and ui.document and ui.statistics and ui.statistics.insertDB then pcall(ui.statistics.insertDB, ui.statistics) end
+    local stats = Stats.short()
+    local least = math.max(1, stats.counted)
+    local dialog = require("ui/widget/spinwidget"):new{
+        title_text = "Days in a row",
+        info_text = "Coming from another app? Enter your streak from there, with days covered by a freeze. Folyux counts on from it. Tap the number to type it.",
+        value = math.max(least, stats.streak), value_min = least, value_max = 9999, value_hold_step = 10,
+        ok_text = "Set streak", keep_shown_on_apply = false, ok_always_enabled = true,
+        extra_text = Prefs.get("streak") and "Only days read here" or nil,
+        extra_callback = function()
+            Prefs.set("streak", nil)
+            done()
+        end,
+        callback = function(spin)
+            Prefs.set("streak", { days = spin.value, date = os.date("%Y-%m-%d", midnight(stats.today > 0 and 0 or 1) + 43200) })
             done()
         end,
     }

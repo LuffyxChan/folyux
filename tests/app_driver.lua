@@ -294,7 +294,19 @@ S.stats = {
     function() ok("and back", top().month == 0) UIManager:broadcastEvent(Event:new("SetRotationMode", 1)) end, wait,
     function() ok("sideways", sideways() and top().dimen.w == Screen:getWidth()) shot("sideways") fits() UIManager:broadcastEvent(Event:new("SetRotationMode", 0)) end, wait,
     function() local days, sum = require("folyux_stats").days(6), 0 for _, s in pairs(days) do sum = sum + s end
-        ok("days add up", days[os.date("%Y-%m-%d")] == 38 * 66 and sum > 38 * 66, sum) cell("details") end,
+        ok("days add up", days[os.date("%Y-%m-%d")] == 38 * 66 and sum > 38 * 66, sum) cell("streak") end,
+    function() local Stats, Prefs = require("folyux_stats"), require("folyux_prefs")
+        local real = Stats.short().streak asked.real = real
+        ok("some days were read in a row", real >= 5, real) ok("asks for the streak", top().title_text == "Days in a row" and top().value == real and top().value_min == real, top().value) shot("streak")
+        top().callback({ value = 200 }) UIManager:close(top())
+        ok("streak from another app", Stats.short().streak == 200, Stats.short().streak)
+        local function from(ago, days) local d = os.date("*t") Prefs.set("streak", { days = days, date = os.date("%Y-%m-%d", os.time{ year = d.year, month = d.month, day = d.day - ago, hour = 12 }) }) return Stats.short().streak end
+        ok("counts on from the day before", from(1, 50) == 51, from(1, 50)) ok("and from some days ago", from(4, 50) == 54, from(4, 50))
+        ok("a gap ends it", from(real + 1, 50) == real, from(real + 1, 50)) ok("no gap at its edge", from(real, 50) == real + 50, from(real, 50))
+        ok("a date to come is left out", from(-2, 50) == real, from(-2, 50)) ok("a small number takes nothing away", from(0, 2) == real, from(0, 2))
+        from(0, 200) end, function() cell("streak") end,
+    function() ok("starts with the number that was set", top().value == 200, top().value) ok("can be taken back", top().extra_text ~= nil) top().extra_callback() UIManager:close(top())
+        ok("only days read here again", require("folyux_stats").short().streak == asked.real) end, function() cell("details") end,
     function() ok("details", top().name ~= "folyux_stats") shot("details") UIManager:close(top()) cell("back") end,
     function() is("folyux_home", "back to the home screen") end,
 }
