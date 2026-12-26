@@ -44,7 +44,9 @@ end
 -- The newer version that was found, or nil.
 function Update.found()
     local found = Prefs.get("update")
-    if Update.base and found and Update.newer(found.version) then return found end
+    if not Update.base or not found or not Update.newer(found.version) then return end
+    if found.small and found.from ~= info.version then return end -- another version was installed since: ask again
+    return found
 end
 
 function Update.package() return Update.base .. "/" .. info.id .. "-install.tar" end
@@ -135,16 +137,23 @@ end
 local function usable(release, tests)
     if type(release) ~= "table" or type(release.assets) ~= "table" or release.draft == true then return end
     if release.prerelease == true and not tests or not Update.newer(release.tag_name) then return end
-    for _, asset in ipairs(release.assets) do
-        local sum = type(asset.digest) == "string" and asset.digest:match("^sha256:(%x+)$")
-        if asset.name == info.id .. "-install.tar" and asset.state == "uploaded" and sum and #sum == 64 and type(asset.size) == "number"
-            and type(asset.browser_download_url) == "string" and asset.browser_download_url:sub(1, #Update.files) == Update.files then
-            return {
-                version = release.tag_name:gsub("^v", ""), url = asset.browser_download_url, size = asset.size, sha256 = sum:lower(),
-                notes = Update.notes(type(release.body) == "string" and release.body or ""),
-            }
+    local function file(name)
+        for _, asset in ipairs(release.assets) do
+            local sum = type(asset.digest) == "string" and asset.digest:match("^sha256:(%x+)$")
+            if asset.name == name and asset.state == "uploaded" and sum and #sum == 64 and type(asset.size) == "number"
+                and type(asset.browser_download_url) == "string" and asset.browser_download_url:sub(1, #Update.files) == Update.files then
+                return { url = asset.browser_download_url, size = asset.size, sha256 = sum:lower() }
+            end
         end
     end
+    -- Only what changed since this very version, or else everything.
+    local small = file(info.id .. "-update-" .. info.version .. ".tar")
+    local found = small or file(info.id .. "-install.tar")
+    if not found then return end
+    found.small, found.from = small ~= nil, info.version
+    found.version = release.tag_name:gsub("^v", "")
+    found.notes = Update.notes(type(release.body) == "string" and release.body or "")
+    return found
 end
 
 -- Asks for the latest release, or for the newest of all when test versions are wanted. Returns {} when there is nothing newer.
@@ -298,8 +307,9 @@ function Update.load(show)
     if Update.state or not found then return end
     -- Room for the file, and for the new program files while the old ones are still there.
     local free = require("util").diskUsage(Update.base).available
-    if free and free < found.size + 60 * 1024 * 1024 then
-        Update.problem = string.format("Not enough space. Please free about %d MB on the Kindle first.", math.ceil((found.size - free) / 1024 / 1024) + 60)
+    local room = found.small and 5 or 60
+    if free and free < found.size + room * 1024 * 1024 then
+        Update.problem = string.format("Not enough space. Please free about %d MB on the Kindle first.", math.ceil((found.size - free) / 1024 / 1024) + room)
         return show()
     end
     Update.percent = 0

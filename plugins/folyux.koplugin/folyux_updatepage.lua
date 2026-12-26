@@ -36,7 +36,8 @@ function UpdatePage:build(width, height)
 
     add(UI.text(found and info.name .. " " .. found.version or info.name .. " " .. info.version, "bold", 26, width), UI.gap(4))
     if Update.ready() then
-        text("Downloaded and ready. Close Folyux and open it again to install it. That start takes about half a minute longer. Your books and settings stay.")
+        text("Downloaded and ready. Close Folyux and open it again to install it. That start takes " .. (found.small and "a moment" or "about half a minute")
+            .. " longer. Your books and settings stay.")
         button("finish", "Close Folyux", function()
             self:closeAll()
             UIManager:broadcastEvent(Event:new("Exit"))

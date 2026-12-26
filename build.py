@@ -148,13 +148,41 @@ def package(app, out):
     return len(names)
 
 
+def small(old, new, out):
+    """An update with only the files that differ between two install files. The launcher installs it like a whole one."""
+    def read(path):
+        with tarfile.open(path) as t:
+            return {m.name: (m.mode, t.extractfile(m).read()) for m in t if m.isfile()}
+    top = CFG["id"]
+    before, after = read(old), read(new)
+    done, index = f"{top}/install-complete", f"{top}/ota/package.index"
+    version = before[done][1].decode().strip()
+    names = [n for n in sorted(after) if n in (done, index) or n not in before or before[n][1] != after[n][1]]
+    names.remove(done)
+    names.append(done)  # last, as in a whole install file
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{top}-update-{version}.tar"
+    with tarfile.open(path, "w", format=tarfile.GNU_FORMAT) as t:
+        for n in names:
+            info = tarfile.TarInfo(n)
+            info.mode, info.size, info.mtime = after[n][0], len(after[n][1]), EPOCH
+            t.addfile(info, io.BytesIO(after[n][1]))
+    print(f"  {path.name}: from {version} to {after[done][1].decode().strip()}, {len(names)} files, {path.stat().st_size / 1e3:.0f} KB")
+
+
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("target", choices=("kindle", "linux"))
+    a.add_argument("target", choices=("kindle", "linux", "small"))
+    a.add_argument("--old", type=Path, help="small: the install file of the version to update from")
+    a.add_argument("--new", type=Path, help="small: the install file of the new version")
     a.add_argument("--downloads", type=Path, default=ROOT / "downloads")
     a.add_argument("--out", type=Path, default=ROOT / "dist")
     a.add_argument("--userdata", type=Path)
     a = a.parse_args()
+    if a.target == "small":
+        if not a.old or not a.new:
+            fail("small needs --old and --new")
+        return small(a.old, a.new, a.out)
     print(f"{CFG['name']} {CFG['version']} for {a.target}")
     with tempfile.TemporaryDirectory() as tmp:
         app = Path(tmp) / CFG["id"]

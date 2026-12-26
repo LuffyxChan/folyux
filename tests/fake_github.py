@@ -11,6 +11,7 @@ for name, host in ("right", "localhost"), ("other", "example.org"):
     (D / "ext").write_text("subjectAltName=DNS:" + host)
     run("openssl", "x509", "-req", "-in", name + ".csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-out", name + ".crt", "-days", "2", "-extfile", "ext")
 FILE = b"folyux" * 1000000
+SMALL = b"small" * 1000
 SUM = hashlib.sha256(FILE).hexdigest()
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -33,8 +34,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                      "browser_download_url": ("https://example.org/" if how == "elsewhere" else root) + how + "/file"}
             if how == "nosum": asset["digest"] = None
             if how == "huge": asset["size"] = 10 ** 15
+            assets = [] if how == "nofile" else [asset]
+            if how in ("small", "othersmall"):
+                mine = self.headers["User-Agent"].split("/")[1] if how == "small" else "1.0.0"
+                assets.append(dict(asset, name="folyux-update-" + mine + ".tar", size=len(SMALL), digest="sha256:" + hashlib.sha256(SMALL).hexdigest(),
+                                   browser_download_url=root + how + "/file"))
             body = "A test.\r\n\r\n**New**\r\n\r\n- One [thing](https://example.org)\r\n- `Two`\r\n\r\n**Update**\r\n\r\nCopy the file."
-            release = {"tag_name": "v" + version, "draft": False, "prerelease": how == "early", "body": body, "assets": [] if how == "nofile" else [asset]}
+            release = {"tag_name": "v" + version, "draft": False, "prerelease": how == "early", "body": body, "assets": assets}
             if what == "list":
                 if how == "tests": names = ["9.10.0-test2", "9.10.0-test10", "9.9.0", "9.10.0-test1", "9.11.0-beta"]
                 elif how == "final": names = ["9.10.0-test2", "9.10.0"]
@@ -57,7 +63,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 for i in range(0, len(FILE), 300000): self.wfile.write(FILE[i:i + 300000]); time.sleep(1.2)
             except OSError: pass
             return
-        self.answer(200, FILE)
+        self.answer(200, SMALL if how in ("small", "othersmall") else FILE)
 
 ports = []
 for name in "right", "other":
