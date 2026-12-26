@@ -1,0 +1,18 @@
+--- a/main.lua
++++ b/main.lua
+@@ -156,6 +156,15 @@
+     if input then input.disable_double_tap = disable end
+ end
+ 
++-- Local addition, for Folyux's short menu. Returns whether double-tap zoom is on.
++function LeadingMangaZoom:doubleTapZoom(toggle)
++    if toggle then
++        Settings:set("double_tap_zoom", Grid:toggleDoubleTap())
++        self:applyDoubleTap()
++    end
++    return Grid.double_tap_enabled
++end
++
+ function LeadingMangaZoom:onZoomModeUpdate(new_mode)
+     if self.ready then Grid:onZoomModeUpdate(new_mode) end
+ end

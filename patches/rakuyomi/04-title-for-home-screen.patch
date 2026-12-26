@@ -1,0 +1,20 @@
+--- a/ChapterListing.lua
++++ b/ChapterListing.lua
+@@ -1087,6 +1087,7 @@
+       on_beginning_of_book_callback = onBeginningOfBookCallback,
+       chapter = chapter,
+       chapters = self.chapters,
++      manga_title = self.manga.title, -- Folyux: for its home screen
+       viewer = self.manga.viewer,
+       state_viewer = self.manga.state_viewer,
+       on_rtl_changed = function(viewer)
+--- a/MangaReader.lua
++++ b/MangaReader.lua
+@@ -63,6 +63,7 @@
+   self.chapter = options.chapter
+   self.chapters = options.chapters
+   self.path = options.path
++  self.manga_title = options.manga_title
+   CbzDocument:registerChapterFile(options.path, options.chapter)
+   -- Global viewer override takes priority over per-manga/source viewer.
+   local global_viewer = G_reader_settings:readSetting('rakuyomi_global_viewer')

@@ -1,0 +1,15 @@
+Pride and Prejudice|Jane Austen|||0.62|reading
+Sense and Sensibility|Jane Austen|||1|complete
+A Study in Scarlet|Arthur Conan Doyle|Sherlock Holmes|1|1|complete
+The Sign of the Four|Arthur Conan Doyle|Sherlock Holmes|2|0.34|reading
+The Hound of the Baskervilles|Arthur Conan Doyle|Sherlock Holmes|5||
+Twenty Thousand Leagues Under the Seas|Jules Verne|Extraordinary Voyages|6|0.08|reading
+Around the World in Eighty Days|Jules Verne|Extraordinary Voyages|11||
+Frankenstein; or, The Modern Prometheus|Mary Shelley|||0.91|reading
+Moby-Dick; or, The Whale|Herman Melville||||
+The Picture of Dorian Gray|Oscar Wilde|||1|complete
+Meditations|Marcus Aurelius|||0.45|reading
+The Time Machine|H. G. Wells||||
+Alice's Adventures in Wonderland|Lewis Carroll||||
+Kokoro|Natsume Sōseki||||
+The Strange Case of Dr Jekyll and Mr Hyde|Robert Louis Stevenson||||

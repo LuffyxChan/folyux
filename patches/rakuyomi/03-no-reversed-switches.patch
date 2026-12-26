@@ -1,0 +1,46 @@
+--- a/Settings.lua
++++ b/Settings.lua
+@@ -354,42 +354,7 @@
+       is_local = true,
+     }
+   },
+-  {
+-    'rakuyomi_page_margin',
+-    {
+-      type = 'boolean',
+-      title = _('Turn off all margins'),
+-      default = false,
+-      is_local = true,
+-    }
+-  },
+-  {
+-    'rakuyomi_trim_page',
+-    {
+-      type = 'boolean',
+-      title = _('Automatically crop excess edges from photos (a little slow)'),
+-      default = false,
+-      is_local = true,
+-    }
+-  },
+-  {
+-    'rakuyomi_zoom_mode_type',
+-    {
+-      type = 'boolean',
+-      title = _('Zoom to full screen'),
+-      default = false,
+-      is_local = true,
+-    }
+-  },
+-  {
+-    'rakuyomi_zoom_mode_genus',
+-    {
+-      type = 'boolean',
+-      title = _('Zoom to fit image size'),
+-      default = false,
+-      is_local = true,
+-    }
+-  },
++  -- Folyux: margins, crop and page fit are in the short menu. The switches here worked in reverse.
+   {
+     nil,
+     { type = 'divider', title = _("Storage") }

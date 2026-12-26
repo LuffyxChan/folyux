@@ -1,0 +1,50 @@
+#!/bin/sh
+# Name: Folyux speed test
+# Author: Compares Folyux with KOReader
+# DontUseFBInk
+
+# Runs KOReader with its plugins and Folyux by themselves with a test book and comic, three times, and writes the times to results.txt.
+# Works on copies in its own folder: books, reading positions and settings of both apps are not changed.
+unset KOREADER_DIR
+BASE="${FOLYUX_BASE:-/mnt/us}"
+T="${BASE}/folyux-speed"
+# KOReader opens the Kindle's home screen when it closes, and the Kindle then ends whatever was started from
+# the library. So the test itself runs on its own, and this part only waits for it.
+if [ -z "${SPEED_ALONE}" ] && command -v setsid >/dev/null 2>&1; then
+    rm -f "${T}/when.txt"
+    export SPEED_ALONE=1
+    (setsid sh "$0" >/dev/null 2>&1 </dev/null &)
+    until grep -q finished "${T}/when.txt" 2>/dev/null; do sleep 3; [ -f "${BASE}/folyux-install.tar" ] && exit 1; done
+    exit 0
+fi
+say() { command -v eips >/dev/null 2>&1 && eips 2 38 "$1                    " >/dev/null 2>&1; }
+if [ -f "${BASE}/folyux-install.tar" ]; then say "Open Folyux once first."; sleep 5; exit 1; fi
+
+one() { # label, app folder, lighter mode
+    H="${T}/data-$1"
+    rm -rf "${T}/data-$1"
+    mkdir -p "${H}/patches"
+    cp -f "${T}/bench.lua" "${H}/patches/2-speed.lua"
+    cp -f "${BASE}/$2/settings.reader.lua" "${H}/settings.reader.lua"
+    # The font list is built only once in real use. Reading positions must not carry over between runs.
+    [ -d "${BASE}/$2/cache/fontlist" ] && mkdir -p "${H}/cache" && cp -rf "${BASE}/$2/cache/fontlist" "${H}/cache/"
+    rm -rf "${T}/files/book.sdr" "${T}/files/comic.sdr"
+    cd "${BASE}/$2" || return
+    KO_HOME="${H}" SPEED_FILES="${T}/files" SPEED_OUT="${T}/results.txt" SPEED_NAME="$1" SPEED_LIGHT="$3" \
+        sh ./koreader.sh --asap "${T}/files" >/dev/null 2>&1
+    cd "${BASE}" || return
+    sleep 3
+}
+
+date >"${T}/when.txt"
+grep -H 'version' "${BASE}/folyux/frontend/folyux_info.lua" "${BASE}/koreader/git-rev" "${BASE}"/koreader/plugins/rakuyomi.koplugin/_meta.lua \
+    "${BASE}"/koreader/plugins/comicreader.koplugin/_meta.lua "${BASE}"/koreader/plugins/leadingmangazoom.koplugin/_meta.lua >>"${T}/when.txt" 2>/dev/null
+cat "${BASE}/koreader/git-rev" >>"${T}/when.txt"
+rm -f "${T}/results.txt"
+# Each one goes first once.
+one KOReader koreader;    one Folyux folyux on;       one Folyux-full folyux off
+one Folyux folyux on;     one Folyux-full folyux off; one KOReader koreader
+one Folyux-full folyux off; one KOReader koreader;    one Folyux folyux on
+rm -rf "${T}/data-KOReader" "${T}/data-Folyux" "${T}/data-Folyux-full"
+echo finished >>"${T}/when.txt"
+say "Speed test finished. Connect the Kindle."

@@ -1,0 +1,54 @@
+--- a/frontend/pluginloader.lua
++++ b/frontend/pluginloader.lua
+@@ -172,6 +172,13 @@
+ }
+ 
+ function PluginLoader:_discover()
++    -- Folyux: decides which plugins are loaded, so it comes first.
++    local ok, light = pcall(dofile, "plugins/folyux.koplugin/folyux_light.lua")
++    if ok then
++        self.folyux_light = light
++        ok, light = pcall(light.setUp)
++    end
++    if not ok then logger.warn("Folyux: features not set up:", light) end
+     local plugins_disabled = G_reader_settings:readSetting("plugins_disabled", {})
+     local discovered = {}
+     local lookup_path_list = { DEFAULT_PLUGIN_PATH }
+@@ -278,6 +285,8 @@
+     self.loaded_plugins = {}
+ 
+     local t = self:_discover()
++    -- Folyux: what the first screen does not need waits.
++    if self.folyux_light then t, self.folyux_later = self.folyux_light.split(t) end
+     table.sort(t, sortProvidersFirst)
+     self:_load(t)
+     -- set package path for all loaded plugins
+@@ -476,6 +485,28 @@
+     UIManager:show(plugin_dialog)
+ end
+ 
++-- Folyux: loads those waiting plugins that wanted(plugin) picks, and returns them.
++function PluginLoader:loadLater(wanted)
++    local now, waiting = {}, {}
++    for _, plugin in ipairs(self.folyux_later or {}) do
++        table.insert(wanted(plugin) and now or waiting, plugin)
++    end
++    self.folyux_later = waiting
++    if #now == 0 then return {} end
++    table.sort(now, sortProvidersFirst)
++    local before = #self.enabled_plugins
++    self:_load(now)
++    local fresh = {}
++    for i = before + 1, #self.enabled_plugins do
++        local plugin = self.enabled_plugins[i]
++        package.path = string.format("%s;%s/?.lua", package.path, plugin.path)
++        package.cpath = string.format("%s;%s/lib/?.so", package.cpath, plugin.path)
++        fresh[#fresh + 1] = plugin
++    end
++    table.sort(self.enabled_plugins, function(v1,v2) return v1.path < v2.path end)
++    return fresh
++end
++
+ function PluginLoader:createPluginInstance(plugin, attr)
+     local ok, re = pcall(plugin.new, plugin, attr)
+     if ok then  -- re is a plugin instance

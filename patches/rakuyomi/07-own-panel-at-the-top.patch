@@ -1,0 +1,13 @@
+--- a/widgets/TopZoneHandler.lua
++++ b/widgets/TopZoneHandler.lua
+@@ -2,6 +2,10 @@
+ 
+ local function showFileManagerMenu()
+   local FileManager = require("apps/filemanager/filemanager")
++  -- Folyux: KOReader's menu can turn the screen, which Rakuyomi's windows do not follow.
++  if FileManager.instance and FileManager.instance.folyux then
++    return FileManager.instance.folyux:overRakuyomi()
++  end
+   if FileManager.instance and FileManager.instance.menu then
+     FileManager.instance.menu:onShowMenu()
+     return true

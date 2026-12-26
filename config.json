@@ -1,0 +1,40 @@
+{
+  "name": "Folyux",
+  "id": "folyux",
+  "version": "1.0.0",
+  "tagline": "A reader for books and manga",
+  "koreader": {
+    "version": "v2026.07.1",
+    "kindlehf": {
+      "file": "koreader-kindlehf-v2026.07.1.zip",
+      "sha256": "3343a916d12f36c01b59df1f65bd83ff5616e6c2a4dfbe919e7fa1400b8b1bbb"
+    },
+    "linux": {
+      "file": "koreader-linux-x86_64-v2026.07.1.tar.xz",
+      "sha256": "299aadb28147a25e9432ced1214ea444a4184393b5ae97cf42402c8a61b1a1b0"
+    }
+  },
+  "plugins": {
+    "rakuyomi": {
+      "version": "v1.43.12",
+      "file": "rakuyomi-kindlehf.zip",
+      "source": "https://github.com/yuuki-kagura/rakuyomi",
+      "license": "AGPL-3.0",
+      "sha256": "cb4846c4e1d6be9fe1ea53f713689b8e2b909d09f2ccca2d97caac2e15520dee"
+    },
+    "comicreader": {
+      "version": "v0.0.8",
+      "file": "comicreader.koplugin.zip",
+      "source": "https://github.com/KORComic/comicreader.koplugin",
+      "license": "AGPL-3.0",
+      "sha256": "3a07a616f264ecf37daeb88ae2f2606f0d23bdeb35eae32084fdb0149b8c0610"
+    },
+    "leadingmangazoom": {
+      "version": "v1.5.3",
+      "file": "leadingmangazoom.koplugin.zip",
+      "source": "https://github.com/Auri3l/leadingmangazoom.koplugin",
+      "license": "GPL-3.0",
+      "sha256": "77f4b0e5504ce2a1ce0ee1e1f9e4eabb99a9c4fe1b3e7074b3c1900c3e992f0f"
+    }
+  }
+}

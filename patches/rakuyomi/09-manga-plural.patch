@@ -1,0 +1,20 @@
+--- a/gettext+.lua
++++ b/gettext+.lua
+@@ -21,9 +21,16 @@
+ GetText.wrapUntranslated_nowrap = function(text) return text end
+ GetText.wrapUntranslated = GetText.wrapUntranslated_nowrap
+ 
++-- Folyux: "manga" is also the plural.
++local WORDS = setmetatable({}, { __index = function(words, text)
++  if type(text) ~= "string" then return text end
++  words[text] = text:gsub("%f[%a]([Mm]anga)s%f[%A]", "%1")
++  return words[text]
++end })
++
+ function GetText_mt.__call(gettext, msgid)
+   return gettext.translation[msgid] and gettext.translation[msgid][0] or gettext.translation[msgid] or
+-  gettext.wrapUntranslated(msgid)
++  gettext.wrapUntranslated(WORDS[msgid])
+ end
+ 
+ --- Converts C logical operators to Lua.

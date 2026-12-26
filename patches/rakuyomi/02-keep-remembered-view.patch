@@ -1,0 +1,12 @@
+--- a/MangaReader.lua
++++ b/MangaReader.lua
+@@ -583,7 +583,8 @@
+     end
+   end
+ 
+-  if self.viewer ~= MangaViewer.DefaultViewer then
++  -- Folyux: the margins, crop and page fit used last are already in place.
++  if self.viewer ~= MangaViewer.DefaultViewer and not ui.folyux_keep_view then
+     if G_reader_settings:nilOrFalse('rakuyomi_page_margin') and doc.configurable.page_margin ~= nil and doc.configurable.page_margin > 0 then
+       -- -- recommend option
+       ui:handleEvent(Event:new("ConfigChange", "page_margin", 0))

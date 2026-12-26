@@ -1,0 +1,1355 @@
+--- a/frontend/apps/filemanager/filemanager.lua
++++ b/frontend/apps/filemanager/filemanager.lua
+@@ -124,13 +124,13 @@
+         subtitle = "",
+         subtitle_truncate_left = true,
+         subtitle_fullwidth = true,
+-        button_padding = Screen:scaleBySize(5),
++        button_padding = Screen:scaleBySize(9),
+         left_icon = "home",
+-        left_icon_size_ratio = 1,
++        left_icon_size_ratio = 0.75,
+         left_icon_tap_callback = function() self:onHome() end,
+         left_icon_hold_callback = function() self:onShowFolderMenu() end,
+         right_icon = self.selected_files and "check" or "plus",
+-        right_icon_size_ratio = 1,
++        right_icon_size_ratio = 0.75,
+         right_icon_tap_callback = function() self:onShowPlusMenu() end,
+         right_icon_hold_callback = false, -- propagate long-press to dispatcher
+     }
+--- a/frontend/apps/filemanager/filemanagermenu.lua
++++ b/frontend/apps/filemanager/filemanagermenu.lua
+@@ -1037,9 +1037,10 @@
+ 
+     local main_menu
+     if Device:isTouchDevice() or Device:hasDPad() then
+-        local TouchMenu = require("ui/widget/touchmenu")
+-        main_menu = TouchMenu:new{
++        local AllMenu = require("folyux_allmenu")
++        main_menu = AllMenu:new{
+             width = Screen:getWidth(),
++            start_tab = tab_index,
+             last_index = tab_index or G_reader_settings:readSetting("filemanagermenu_tab_index") or 1,
+             tab_item_table = self.tab_item_table,
+             show_parent = menu_container,
+--- a/frontend/apps/reader/modules/readermenu.lua
++++ b/frontend/apps/reader/modules/readermenu.lua
+@@ -401,9 +401,10 @@
+ 
+     local main_menu
+     if Device:isTouchDevice() or Device:hasDPad() then
+-        local TouchMenu = require("ui/widget/touchmenu")
+-        main_menu = TouchMenu:new{
++        local AllMenu = require("folyux_allmenu")
++        main_menu = AllMenu:new{
+             width = Screen:getWidth(),
++            start_tab = tab_index,
+             last_index = tab_index or self.last_tab_index,
+             tab_item_table = self.tab_item_table,
+             show_parent = menu_container,
+--- a/frontend/apps/reader/modules/readertoc.lua
++++ b/frontend/apps/reader/modules/readertoc.lua
+@@ -31,7 +31,7 @@
+     collapsed_toc = nil, -- table
+     collapse_depth = 2,
+     expanded_nodes = nil, -- table
+-    toc_items_per_page_default = 14,
++    toc_items_per_page_default = 10,
+     alt_toc_symbol = "\u{E298}" -- two-folders in circle (custom toc uses a pen in square symbol)
+ }
+ 
+--- a/frontend/ui/widget/button.lua
++++ b/frontend/ui/widget/button.lua
+@@ -64,7 +64,7 @@
+     height = nil, -- if not set, depends on the font size
+     avoid_text_truncation = true,
+     text_font_face = "cfont",
+-    text_font_size = 20,
++    text_font_size = 17,
+     text_font_bold = true,
+     menu_style = nil, -- see init()
+     vsync = nil, -- when "flash_ui" is enabled, allow bundling the highlight with the callback, and fence that batch away from the unhighlight. Avoid delays when callback requires a "partial" on Kobo Mk. 7, c.f., ffi/framebuffer_mxcfb for more details.
+@@ -74,8 +74,8 @@
+     if self.menu_style then
+         self.align = "left"
+         self.padding_h = Size.padding.large
+-        self.text_font_face = "smallinfofont"
+-        self.text_font_size = 22
++        self.text_font_face = "NotoSerif-Regular.ttf"
++        self.text_font_size = 18
+         self.text_font_bold = false
+     end
+ 
+@@ -224,7 +224,7 @@
+         radius = self.radius or Size.radius.button -- with rounded corners
+     else
+         background_color = Blitbuffer.COLOR_WHITE
+-        radius = self.radius
++        radius = self.radius or self.bordersize > 0 and Size.radius.button or nil
+     end
+     self.frame = FrameContainer:new{
+         margin = self.margin,
+--- a/frontend/ui/widget/buttondialog.lua
++++ b/frontend/ui/widget/buttondialog.lua
+@@ -79,7 +79,7 @@
+     title_margin = Size.margin.title,
+     use_info_style = true, -- set to false to have bold font style of the title
+     info_face = Font:getFace("infofont"),
+-    info_padding = Size.padding.default,
++    info_padding = Size.padding.large,
+     info_margin = Size.margin.default,
+     dismissable = true, -- set to false if any button callback is required
+ }
+@@ -141,11 +141,13 @@
+     if self.title or self._added_widgets then
+         local title_group = VerticalGroup:new{}
+         if self.title then
++            -- A few words are a title, more is a text.
++            local short = #self.title < 60 and not self.title:find("\n.*\n")
+             title_group[1] = TextBoxWidget:new{
+                 text = self.title,
+                 width = self.title_group_width,
+-                face = self.use_info_style and self.info_face or self.title_face,
+-                alignment = self.title_align,
++                face = (short or not self.use_info_style) and self.title_face or self.info_face,
++                alignment = "left",
+             }
+         end
+         if self._added_widgets then
+@@ -157,7 +159,7 @@
+                 table.insert(title_group, widget)
+                 if widget.separator then
+                     table.insert(title_group, LineWidget:new{
+-                        background = Blitbuffer.COLOR_GRAY,
++                        background = Blitbuffer.COLOR_LIGHT_GRAY,
+                         dimen = Geom:new{
+                             w = self.title_group_width,
+                             h = Size.line.medium,
+@@ -234,7 +236,7 @@
+     local separator
+     if self.title or self._added_widgets then
+         separator = LineWidget:new{
+-            background = Blitbuffer.COLOR_GRAY,
++            background = Blitbuffer.COLOR_LIGHT_GRAY,
+             dimen = Geom:new{
+                 w = buttontable_width + (scrollbar_width or 0),
+                 h = Size.line.medium,
+--- a/frontend/ui/widget/buttontable.lua
++++ b/frontend/ui/widget/buttontable.lua
+@@ -26,7 +26,7 @@
+             {text="Cancel", enabled=false, callback=nil},
+         },
+     },
+-    sep_width = Size.line.medium,
++    sep_width = Size.line.thin,
+     zero_sep = false,
+ }
+ 
+@@ -119,7 +119,7 @@
+             end
+             local button_dim = button:getSize()
+             local vertical_sep = LineWidget:new{
+-                background = btn_entry.no_vertical_sep and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_GRAY,
++                background = btn_entry.no_vertical_sep and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_LIGHT_GRAY,
+                 dimen = Geom:new{
+                     w = self.sep_width,
+                     h = button_dim.h,
+@@ -177,7 +177,7 @@
+ 
+ function ButtonTable:addVerticalSeparator(black_line)
+     table.insert(self.container, LineWidget:new{
+-        background = black_line and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
++        background = black_line and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_LIGHT_GRAY,
+         dimen = Geom:new{
+             w = self.width,
+             h = self.sep_width,
+--- a/frontend/ui/widget/checkmark.lua
++++ b/frontend/ui/widget/checkmark.lua
+@@ -1,5 +1,5 @@
+ --[[--
+-Widget that shows a checkmark (`✓`), an empty box (`□`)
++Widget that shows a switch that is on or off,
+ or nothing of the same size.
+ 
+ Example:
+@@ -17,7 +17,7 @@
+ local BD = require("ui/bidi")
+ local Blitbuffer = require("ffi/blitbuffer")
+ local Font = require("ui/font")
+-local OverlapGroup = require("ui/widget/overlapgroup")
++local Geom = require("ui/geometry")
+ local TextWidget = require("ui/widget/textwidget")
+ local WidgetContainer = require("ui/widget/container/widgetcontainer")
+ 
+@@ -32,65 +32,32 @@
+ }
+ 
+ function CheckMark:init()
+-    -- Adjust these checkmarks if mirroring UI (para_direction_rtl should
+-    -- follow BD.mirroredUILayout(), and not the set or reverted text
+-    -- direction, for proper rendering on the right).
+-    local para_direction_rtl = BD.mirroredUILayout()
+-    local checked_widget = TextWidget:new{
+-        text = " ✓", -- preceded by thin space for better alignment
+-        face = self.face,
+-        para_direction_rtl = para_direction_rtl,
+-    }
+-    self.baseline = checked_widget:getBaseline()
+-    local unchecked_widget = TextWidget:new{
+-        text = "▢ ",
+-        face = self.face,
+-        para_direction_rtl = para_direction_rtl,
+-    }
+-    local disabled_checked_widget = TextWidget:new{
+-        text = " ✓", -- preceded by thin space for better alignment
+-        face = self.face,
+-        fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+-        para_direction_rtl = para_direction_rtl,
+-    }
+-    local disabled_unchecked_widget = TextWidget:new{
+-        text = "▢ ",
+-        face = self.face,
+-        fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+-        para_direction_rtl = para_direction_rtl,
+-    }
+-    local empty_widget = TextWidget:new{
+-        text = "",
+-        face = self.face,
+-        para_direction_rtl = para_direction_rtl,
+-    }
+-    local widget
+-    if self.checkable then
+-        if self.enabled then
+-            widget = OverlapGroup:new{
+-                (self.checked and checked_widget or empty_widget),
+-                unchecked_widget
+-            }
+-        else
+-            widget = OverlapGroup:new{
+-                (self.checked and disabled_checked_widget or empty_widget),
+-                disabled_unchecked_widget
+-            }
+-        end
+-    else
+-        widget = empty_widget
+-    end
+-    self[1] = widget
+-    self.dimen = unchecked_widget:getSize()
++    -- A small switch, as tall as a line of text, with some room behind it.
++    local line = TextWidget:new{ text = " ", face = self.face }
++    self.baseline = line:getBaseline()
++    local h = line:getSize().h
++    line:free()
++    self.switch_h = math.floor(h * 0.56 / 2) * 2
++    self.switch_w = math.floor(self.switch_h * 1.75)
++    self.dimen = Geom:new{ w = self.switch_w + math.floor(h * 0.35), h = h }
+ end
+ 
++function CheckMark:getSize() return self.dimen end
++
+ function CheckMark:paintTo(bb, x, y)
+-    -- NOTE: Account for alignment/offsets computation being tacked on to self.dimen...
+-    --       This is dumb and probably means we're doing something wonky... somewhere, but it works,
+-    --       and allows us to keep sensible coordinates in dimen, so that they can be used for hitbox checks.
+-    WidgetContainer.paintTo(self, bb, x - self.dimen.x, y - self.dimen.y)
+-    self.dimen.x = x
+-    self.dimen.y = y
++    self.dimen.x, self.dimen.y = x, y
++    if not self.checkable then return end
++    local w, h = self.switch_w, self.switch_h
++    if BD.mirroredUILayout() then x = x + self.dimen.w - w end
++    y = y + math.floor((self.dimen.h - h) / 2)
++    local r, line = math.floor(h / 2), math.max(2, math.floor(h / 11))
++    local gray = self.enabled == false and Blitbuffer.COLOR_GRAY or Blitbuffer.Color8(0x60)
++    local color = self.checked and self.enabled ~= false and Blitbuffer.COLOR_BLACK or gray
++    bb:paintRoundedRect(x, y, w, h, color, r)
++    if not self.checked then
++        bb:paintRoundedRect(x + line, y + line, w - 2 * line, h - 2 * line, Blitbuffer.COLOR_WHITE, r - line)
++    end
++    bb:paintCircle(self.checked and x + w - r or x + r, y + r, r - 2 * line, self.checked and Blitbuffer.COLOR_WHITE or gray)
+ end
+ 
+ return CheckMark
+--- a/frontend/ui/widget/configdialog.lua
++++ b/frontend/ui/widget/configdialog.lua
+@@ -17,9 +17,9 @@
+ local IconButton = require("ui/widget/iconbutton")
+ local IconWidget = require("ui/widget/iconwidget")
+ local InputContainer = require("ui/widget/container/inputcontainer")
++local LeftContainer = require("ui/widget/container/leftcontainer")
+ local LineWidget = require("ui/widget/linewidget")
+ local Notification = require("ui/widget/notification")
+-local RightContainer = require("ui/widget/container/rightcontainer")
+ local Size = require("ui/size")
+ local TextWidget = require("ui/widget/textwidget")
+ local ToggleSwitch = require("ui/widget/toggleswitch")
+@@ -186,8 +186,8 @@
+ 
+ function ConfigOption:init()
+     -- make default styles
+-    local default_name_font_size = 20
+-    local default_item_font_size = 16 -- font size for letters, toggles and buttonprogress
++    local default_name_font_size = 17
++    local default_item_font_size = 14 -- font size for letters, toggles and buttonprogress
+     local default_items_spacing = 40  -- spacing between letters (font sizes) and icons
+     local default_option_height = 50  -- height of each line
+     local max_icon_height = Screen:scaleBySize(DGENERIC_ICON_SIZE)  -- max height of icons
+@@ -218,7 +218,7 @@
+         end
+         ]]--
+         if show ~= false and show_default then
+-            local name_font_face = self.options[c].name_font_face and self.options[c].name_font_face or "cfont"
++            local name_font_face = self.options[c].name_font_face and self.options[c].name_font_face or "NotoSerif-Regular.ttf"
+             local name_font_size = self.options[c].name_font_size and self.options[c].name_font_size or default_name_font_size
+             local text = self.options[c].name_text_func
+                          and self.options[c].name_text_func(self.config.configurable, self.config.document)
+@@ -260,7 +260,7 @@
+         if show ~= false and show_default then
+             local name_align = self.options[c].name_align_right and self.options[c].name_align_right or default_name_align_right
+             local item_align = self.options[c].item_align_center and self.options[c].item_align_center or default_item_align_center
+-            local name_font_face = self.options[c].name_font_face and self.options[c].name_font_face or "cfont"
++            local name_font_face = self.options[c].name_font_face and self.options[c].name_font_face or "NotoSerif-Regular.ttf"
+             local name_font_size = self.options[c].name_font_size and self.options[c].name_font_size or default_name_font_size
+             local item_font_face = self.options[c].item_font_face and self.options[c].item_font_face or "cfont"
+             local item_font_size = self.options[c].item_font_size and self.options[c].item_font_size or default_item_font_size
+@@ -290,10 +290,11 @@
+                 -- We don't remove default_option_hpadding from name_text_max_width
+                 -- to give more to text and avoid truncation: as it is right aligned,
+                 -- the text can grow on the left.
+-                local name_text_max_width = name_widget_width
++                local name_text_max_width = name_widget_width - default_option_hpadding
+                 local face = Font:getFace(name_font_face, name_font_size)
+-                local option_name_container = RightContainer:new{
++                local option_name_container = LeftContainer:new{
+                     dimen = Geom:new{ w = name_widget_width, h = option_height },
++                    HorizontalSpan:new{ width = default_option_hpadding },
+                 }
+                 local option_name = Button:new{
+                     text = name_text,
+@@ -313,7 +314,7 @@
+                         end
+                     end,
+                 }
+-                table.insert(option_name_container, option_name)
++                option_name_container[1] = HorizontalGroup:new{ option_name_container[1], option_name }
+                 table.insert(horizontal_group, option_name_container)
+             end
+ 
+@@ -731,8 +732,7 @@
+ }
+ 
+ function MenuBar:init()
+-    local icon_sep_width = Size.padding.button
+-    local line_thickness = Size.line.thick
++    local icon_sep_width = 0
+     local config_options = self.config_dialog.config_options
+     local icon_width = Screen:scaleBySize(DGENERIC_ICON_SIZE)
+     local icon_height = icon_width
+@@ -768,67 +768,26 @@
+     end
+     local spacing_width = math.ceil(available_width / (#self.menu_items+1))
+ 
+-    local icon_sep_black = LineWidget:new{
+-        background = Blitbuffer.COLOR_BLACK,
+-        dimen = Geom:new{
+-            w = icon_sep_width,
+-            h = bar_height,
+-        }
+-    }
+-    local icon_sep_white = LineWidget:new{
+-        background = Blitbuffer.COLOR_WHITE,
+-        dimen = Geom:new{
+-            w = icon_sep_width,
+-            h = bar_height,
+-        }
+-    }
+     local spacing = HorizontalSpan:new{
+         width = spacing_width,
+     }
+-    local spacing_line = LineWidget:new{
+-        dimen = Geom:new{
+-            w = spacing_width,
+-            h = line_thickness,
+-        }
+-    }
+-    local sep_line = LineWidget:new{
+-        dimen = Geom:new{
+-            w = icon_sep_width,
+-            h = line_thickness,
+-        }
+-    }
++    local spacing_line
+     local menu_bar = HorizontalGroup:new{}
+     local line_bar = HorizontalGroup:new{}
+ 
++    local function line(w, on)
++        return LineWidget:new{
++            background = on and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_LIGHT_GRAY,
++            dimen = Geom:new{ w = w, h = on and Screen:scaleBySize(3) or Size.line.thin },
++        }
++    end
++    line_bar.align = "top"
++    spacing_line = line(spacing_width)
+     for c = 1, #self.menu_items do
+         table.insert(menu_bar, spacing)
+         table.insert(line_bar, spacing_line)
+-        if c == self.panel_index then
+-            table.insert(menu_bar, icon_sep_black)
+-            table.insert(line_bar, sep_line)
+-            table.insert(menu_bar, self.menu_items[c])
+-            table.insert(line_bar, LineWidget:new{
+-                background = Blitbuffer.COLOR_WHITE,
+-                dimen = Geom:new{
+-                    w = self.menu_items[c]:getSize().w,
+-                    h = line_thickness,
+-                }
+-            })
+-            table.insert(menu_bar, icon_sep_black)
+-            table.insert(line_bar, sep_line)
+-        else
+-            table.insert(menu_bar, icon_sep_white)
+-            table.insert(line_bar, sep_line)
+-            table.insert(menu_bar, self.menu_items[c])
+-            table.insert(line_bar, LineWidget:new{
+-                dimen = Geom:new{
+-                    w = self.menu_items[c]:getSize().w,
+-                    h = line_thickness,
+-                }
+-            })
+-            table.insert(menu_bar, icon_sep_white)
+-            table.insert(line_bar, sep_line)
+-        end
++        table.insert(menu_bar, self.menu_items[c])
++        table.insert(line_bar, line(self.menu_items[c]:getSize().w, c == self.panel_index))
+     end
+     table.insert(menu_bar, spacing)
+     table.insert(line_bar, spacing_line)
+--- a/frontend/ui/widget/confirmbox.lua
++++ b/frontend/ui/widget/confirmbox.lua
+@@ -53,7 +53,7 @@
+     other_buttons_first = false, -- set to true to place other buttons above Cancel-OK row
+     no_ok_button = false,
+     margin = Size.margin.default,
+-    padding = Size.padding.default,
++    padding = Size.padding.large,
+     dismissable = true, -- set to false if any button callback is required
+     flush_events_on_show = false, -- set to true when it might be displayed after
+                                   -- some processing, to avoid accidental dismissal
+--- a/frontend/ui/widget/frontlightwidget.lua
++++ b/frontend/ui/widget/frontlightwidget.lua
+@@ -253,7 +253,7 @@
+             width = self.inner_width,
+             font_size = 20, -- match Button's default
+             padding = 0,
+-            thin_grey_style = false,
++            thin_grey_style = true,
+             num_buttons = self.nl.steps - 1, -- no button for step 0
+             position = math.floor(self.nl.cur / self.nl.stride),
+             default_position = math.floor(self.nl.cur / self.nl.stride),
+--- a/frontend/ui/widget/iconwidget.lua
++++ b/frontend/ui/widget/iconwidget.lua
+@@ -22,6 +22,8 @@
+ if lfs.attributes(user_icons_dir, "mode") == "directory" then
+     table.insert(ICONS_DIRS, user_icons_dir)
+ end
++-- Folyux's icons
++table.insert(ICONS_DIRS, "plugins/folyux.koplugin/icons/app")
+ -- Default icons (material design light)
+ table.insert(ICONS_DIRS, "resources/icons/mdlight")
+ -- Fallback directories
+--- a/frontend/ui/widget/infomessage.lua
++++ b/frontend/ui/widget/infomessage.lua
+@@ -162,6 +162,7 @@
+     local frame = FrameContainer:new{
+         background = Blitbuffer.COLOR_WHITE,
+         radius = Size.radius.window,
++        padding = Size.padding.large,
+         HorizontalGroup:new{
+             align = "center",
+             image_widget,
+--- a/frontend/ui/widget/keyvaluepage.lua
++++ b/frontend/ui/widget/keyvaluepage.lua
+@@ -55,7 +55,7 @@
+     font_size = 20, -- will be adjusted depending on keyvalues_per_page
+     frame_padding = Size.padding.default,
+     middle_padding = Size.padding.default, -- min enforced padding between key and value
+-    key_font_name = "smallinfofontbold",
++    key_font_name = "NotoSerif-Regular.ttf",
+     value_font_name = "smallinfofont",
+     width = nil,
+     height = nil,
+@@ -89,7 +89,9 @@
+     local value_w = math.floor(frame_internal_width * (1-ratio))
+ 
+     if self.key_bold == false then
+-        self.key_font_name = self.value_font_name
++        self.key_font_name = "NotoSerif-Regular.ttf"
++    elseif (self.value == nil or self.value == "") and not self.callback then
++        self.key_font_name = "NotoSerif-Bold.ttf" -- the heading of a group
+     end
+     local key_widget = TextWidget:new{
+         text = self.key,
+@@ -99,7 +101,8 @@
+     local value_widget = TextWidget:new{
+         text = tvalue,
+         max_width = available_width,
+-        face = Font:getFace(self.value_font_name, self.font_size),
++        face = Font:getFace(self.value_font_name, self.font_size - 1),
++        fgcolor = Blitbuffer.Color8(0x40),
+         lang = self.value_lang,
+     }
+     local key_w_rendered = key_widget:getWidth()
+@@ -445,7 +448,7 @@
+         self.page_info_last_chev,
+     }
+ 
+-    local padding = Size.padding.large
++    local padding = Size.padding.fullscreen - KeyValueItem.frame_padding
+     self.item_width = self.dimen.w - 2 * padding
+ 
+     local footer = BottomContainer:new{
+@@ -498,7 +501,7 @@
+     local TextBoxWidget = require("ui/widget/textboxwidget")
+     local line_extra_height = 1.0 -- ~ 2em -- unscaled_size_check: ignore
+         -- (gives a font size similar to the fixed one from former implementation at 14 items per page)
+-    self.items_font_size = math.min(TextBoxWidget:getFontSizeToFitHeight(self.item_height, 1, line_extra_height), 22)
++    self.items_font_size = math.min(TextBoxWidget:getFontSizeToFitHeight(self.item_height, 1, line_extra_height), 17)
+ 
+     self.pages = math.ceil(#self.kv_pairs / self.items_per_page)
+     self.main_content = VerticalGroup:new{}
+@@ -544,7 +547,7 @@
+     if screen_w > screen_h then
+         screen_w, screen_h = screen_h, screen_w
+     end
+-    local default_item_height = Size.item.height_default * 1.5 -- we were adding 1/2 as margin
++    local default_item_height = Size.item.height_default * 1.7 -- we were adding 1/2 as margin
+     local nb_items_landscape = math.floor(screen_w / default_item_height) - 3 -- account for title and footer heights
+     local nb_items_portrait = math.floor(screen_h / default_item_height) - 3
+     return nb_items_landscape, nb_items_portrait
+@@ -606,7 +609,7 @@
+     local key_widget = TextWidget:new{
+         text = " ",
+         max_width = available_width,
+-        face = Font:getFace("smallinfofontbold", self.items_font_size),
++        face = Font:getFace("NotoSerif-Regular.ttf", self.items_font_size),
+     }
+     local value_widget = TextWidget:new{
+         text = " ",
+@@ -743,16 +746,16 @@
+ 
+     -- update page information
+     if self.pages >= 1 then
+-        self.page_info_text:setText(T(_("Page %1 of %2"), self.show_page, self.pages))
++        self.page_info_text:setText(T("%1 of %2", self.show_page, self.pages))
+         if self.pages > 1 then
+             self.page_info_text:enable()
+         else
+             self.page_info_text:disableWithoutDimming()
+         end
+-        self.page_info_left_chev:show()
+-        self.page_info_right_chev:show()
+-        self.page_info_first_chev:show()
+-        self.page_info_last_chev:show()
++        self.page_info_left_chev:showHide(self.pages > 1)
++        self.page_info_right_chev:showHide(self.pages > 1)
++        self.page_info_first_chev:showHide(self.pages > 1)
++        self.page_info_last_chev:showHide(self.pages > 1)
+ 
+         self.page_info_left_chev:enableDisable(self.show_page > 1)
+         self.page_info_right_chev:enableDisable(self.show_page < self.pages)
+--- a/frontend/ui/widget/menu.lua
++++ b/frontend/ui/widget/menu.lua
+@@ -85,8 +85,8 @@
+ Widget that displays an item for menu
+ --]]
+ local MenuItem = InputContainer:extend{
+-    font = "smallinfofont",
+-    infont = "infont",
++    font = "NotoSerif-Regular.ttf",
++    infont = "cfont",
+     text_bgcolor = nil,
+     linesize = Size.line.medium,
+     single_line = false,
+@@ -195,7 +195,7 @@
+         text = mandatory or "",
+         face = self.info_face,
+         bold = self.bold,
+-        fgcolor = mandatory_dim and Blitbuffer.COLOR_DARK_GRAY or nil,
++        fgcolor = mandatory_dim and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.Color8(0x60),
+     }
+     local mandatory_w = mandatory_widget:getWidth()
+ 
+@@ -610,7 +610,7 @@
+     page_info = nil,
+     page_return = nil,
+ 
+-    items_per_page_default = 14,
++    items_per_page_default = 10,
+     items_per_page = nil,
+     items_font_size = nil,
+     items_mandatory_font_size = nil,
+@@ -632,7 +632,7 @@
+     -- it is usually set by the widget which creates the menu
+     close_callback = nil,
+     linesize = Size.line.medium,
+-    line_color = Blitbuffer.COLOR_DARK_GRAY,
++    line_color = Blitbuffer.COLOR_LIGHT_GRAY,
+ }
+ 
+ function Menu:getItemShortCutIcon(dimen, key, style)
+@@ -645,6 +645,9 @@
+ 
+ function Menu:_recalculateDimen(no_recalculate_dimen)
+     local perpage = self.items_per_page or G_reader_settings:readSetting("items_per_page") or self.items_per_page_default
++    if perpage == Menu.items_per_page_default and self.inner_dimen.w > self.inner_dimen.h then
++        perpage = math.floor(perpage * 0.7) -- sideways: rows of the same height
++    end
+     local font_size = self.items_font_size or G_reader_settings:readSetting("items_font_size") or Menu.getItemFontSize(perpage)
+     if self.perpage ~= perpage or self.font_size ~= font_size then
+         self.perpage = perpage
+@@ -694,6 +697,7 @@
+         self.dimen.h = self.screen_h
+     end
+ 
++    if not self.is_popout and self.dimen.w >= self.screen_w and self.dimen.h >= self.screen_h then self.is_borderless = true end
+     self.border_size = self.is_borderless and 0 or Size.border.window
+     self.inner_dimen = Geom:new{
+         w = self.dimen.w - 2 * self.border_size,
+@@ -712,7 +716,7 @@
+         self.title_bar = self.custom_title_bar or TitleBar:new{
+             width = self.dimen.w,
+             fullscreen = "true",
+-            align = "center",
++            align = "left",
+             with_bottom_line = self.with_bottom_line,
+             bottom_line_color = self.bottom_line_color,
+             bottom_line_h_padding = self.bottom_line_h_padding,
+@@ -723,13 +727,9 @@
+             subtitle = self.subtitle,
+             subtitle_truncate_left = self.show_path,
+             subtitle_fullwidth = self.show_path,
+-            title_top_padding = self.title_bar_fm_style and Screen:scaleBySize(6),
+-            button_padding = self.title_bar_fm_style and Screen:scaleBySize(5),
+             left_icon = self.title_bar_left_icon,
+-            left_icon_size_ratio = self.title_bar_fm_style and 1,
+             left_icon_tap_callback = function() self:onLeftButtonTap() end,
+             left_icon_hold_callback = function() self:onLeftButtonHold() end,
+-            right_icon_size_ratio = self.title_bar_fm_style and 1,
+             close_callback = function() self:onClose() end,
+             show_parent = self.show_parent or self,
+         }
+@@ -831,8 +831,10 @@
+     }
+     self.page_info_text = self.page_info_text or Button:new{
+         text = "",
++        text_font_size = 15,
+         text_font_bold = false,
+         bordersize = 0,
++        padding_h = Size.padding.large,
+         call_hold_input_on_tap = true,
+         hold_input = {
+             title = _("Enter text, letter or page number"),
+@@ -919,7 +921,7 @@
+         bordersize = self.border_size,
+         padding = 0,
+         margin = 0,
+-        radius = self.is_popout and math.floor(self.dimen.w * (1/20)) or 0,
++        radius = self.is_popout and Size.radius.window or 0,
+         content
+     }
+ 
+@@ -1026,16 +1028,16 @@
+             self:moveFocusTo(x, y, is_focused and FocusManager.FORCED_FOCUS or FocusManager.FOCUS_ONLY_ON_NT)
+         end
+         -- update page information
+-        self.page_info_text:setText(T(_("Page %1 of %2"), self.page, self.page_num))
++        self.page_info_text:setText(self.page_num > 1 and self.page .. " of " .. self.page_num or "")
+         if self.page_num > 1 then
+             self.page_info_text:enable()
+         else
+             self.page_info_text:disableWithoutDimming()
+         end
+-        self.page_info_left_chev:show()
+-        self.page_info_right_chev:show()
+-        self.page_info_first_chev:show()
+-        self.page_info_last_chev:show()
++        self.page_info_left_chev:showHide(self.page_num > 1)
++        self.page_info_right_chev:showHide(self.page_num > 1)
++        self.page_info_first_chev:showHide(self.page_num > 1)
++        self.page_info_last_chev:showHide(self.page_num > 1)
+         self.page_return_arrow:showHide(self.onReturn ~= nil)
+ 
+         self.page_info_left_chev:enableDisable(self.page > 1)
+@@ -1250,7 +1252,7 @@
+         face = face,
+     }:getSize().h
+     local infont_size = self.items_mandatory_font_size or (self.font_size - 4)
+-    local infont_face = Font:getFace("infont", infont_size)
++    local infont_face = Font:getFace("cfont", infont_size)
+     local infont_char_width = TextWidget:new{
+         text = "0",
+         face = infont_face,
+--- a/frontend/ui/widget/notification.lua
++++ b/frontend/ui/widget/notification.lua
+@@ -108,14 +108,16 @@
+     local text_widget = TextWidget:new{
+         text = self.text,
+         face = self.face,
+-        max_width = Screen:getWidth() - 2 * (self.margin + self.padding)
++        max_width = Screen:getWidth() - 2 * (self.margin + Size.padding.large)
+     }
+     local widget_size = text_widget:getSize()
+     self.frame = FrameContainer:new{
+         background = Blitbuffer.COLOR_WHITE,
+-        radius = 0,
++        radius = Size.radius.window,
+         margin = self.margin,
+         padding = self.padding,
++        padding_left = Size.padding.large,
++        padding_right = Size.padding.large,
+         CenterContainer:new{
+             dimen = Geom:new{
+                 w = widget_size.w,
+--- a/frontend/ui/widget/numberpickerwidget.lua
++++ b/frontend/ui/widget/numberpickerwidget.lua
+@@ -67,10 +67,9 @@
+     local bordersize = Size.border.default
+     local margin = Size.margin.default
+     local button_up = Button:new{
+-        text = "▲",
++        text = "▴",
+         bordersize = bordersize,
+         margin = margin,
+-        radius = 0,
+         text_font_size = 24,
+         width = self.width,
+         show_parent = self.show_parent,
+@@ -91,10 +90,9 @@
+     }
+     table.insert(self.layout, {button_up})
+     local button_down = Button:new{
+-        text = "▼",
++        text = "▾",
+         bordersize = bordersize,
+         margin = margin,
+-        radius = 0,
+         text_font_size = 24,
+         width = self.width,
+         show_parent = self.show_parent,
+--- a/frontend/ui/widget/radiobuttontable.lua
++++ b/frontend/ui/widget/radiobuttontable.lua
+@@ -24,7 +24,7 @@
+ 
+     zero_sep = false,
+     no_sep = false, -- if true: no horizontal separator/span before and after the table
+-    face = Font:getFace("cfont", 22), -- can be overriden by a button face
++    face = Font:getFace("cfont", 18), -- can be overriden by a button face
+     button_single_line = nil,
+     _first_button = nil,
+     checked_button = nil,
+--- a/frontend/ui/widget/skimtowidget.lua
++++ b/frontend/ui/widget/skimtowidget.lua
+@@ -100,7 +100,7 @@
+     local button_minus = Button:new{
+         text = "-1",
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -112,7 +112,7 @@
+     local button_minus_ten = Button:new{
+         text = "-10",
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -124,7 +124,7 @@
+     local button_plus = Button:new{
+         text = "+1",
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -136,7 +136,7 @@
+     local button_plus_ten = Button:new{
+         text = "+10",
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -153,7 +153,7 @@
+             return tostring(self.curr_page)
+         end,
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         padding = 0,
+         bordersize = 0,
+         width = button_width,
+@@ -170,7 +170,7 @@
+         text = "\u{21BA}", -- Anticlockwise Open Circle Arrow
+         -- text = "\u{21A9}", -- Leftwards Arrow with Hook
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -200,7 +200,7 @@
+     local button_chapter_next = Button:new{
+         text = chapter_next_text,
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -218,7 +218,7 @@
+     local button_chapter_prev = Button:new{
+         text = chapter_prev_text,
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -236,7 +236,7 @@
+     local button_bookmark_next = Button:new{
+         text = bookmark_next_text,
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -251,7 +251,7 @@
+     local button_bookmark_prev = Button:new{
+         text = bookmark_prev_text,
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+@@ -268,7 +268,7 @@
+             return self.ui.view.dogear_visible and bookmark_enabled_text or bookmark_disabled_text
+         end,
+         text_font_size = button_font_size,
+-        radius = 0,
++        radius = Size.radius.button,
+         width = button_width,
+         height = button_height,
+         show_parent = self,
+--- a/frontend/ui/widget/sortwidget.lua
++++ b/frontend/ui/widget/sortwidget.lua
+@@ -30,7 +30,7 @@
+ 
+ local SortItemWidget = InputContainer:extend{
+     item = nil,
+-    face = Font:getFace("smallinfofont"),
++    face = Font:getFace("NotoSerif-Regular.ttf", 17),
+     width = nil,
+     height = nil,
+ }
+@@ -165,7 +165,7 @@
+             }
+         }
+     end
+-    local padding = Size.padding.large
++    local padding = Size.padding.fullscreen
+     self.width_widget = self.dimen.w - 2 * padding
+     self.item_width = self.dimen.w - 2 * padding
+     self.footer_center_width = math.floor(self.width_widget * (22/100))
+@@ -284,7 +284,7 @@
+     })
+     local bottom_line = LineWidget:new{
+         dimen = Geom:new{ w = self.item_width, h = Size.line.thick },
+-        background = Blitbuffer.COLOR_DARK_GRAY,
++        background = Blitbuffer.COLOR_LIGHT_GRAY,
+     }
+     local vertical_footer = VerticalGroup:new{
+         bottom_line,
+@@ -449,7 +449,7 @@
+     end
+ 
+     -- NOTE: We forgo our usual "Page x of y" wording because of space constraints given the way the widget is currently built
+-    self.footer_page:setText(T(C_("Pagination", "%1 / %2"), self.show_page, self.pages), self.footer_center_width)
++    self.footer_page:setText(T("%1 of %2", self.show_page, self.pages), self.footer_center_width)
+     if self.pages > 1 then
+         self.footer_page:enable()
+     else
+--- a/frontend/ui/widget/titlebar.lua
++++ b/frontend/ui/widget/titlebar.lua
+@@ -1,4 +1,6 @@
+ local Device = require("device")
++local Blitbuffer = require("ffi/blitbuffer")
++local CenterContainer = require("ui/widget/container/centercontainer")
+ local Font = require("ui/font")
+ local Geom = require("ui/geometry")
+ local HorizontalGroup = require("ui/widget/horizontalgroup")
+@@ -17,10 +19,13 @@
+ 
+ local DGENERIC_ICON_SIZE = G_defaults:readSetting("DGENERIC_ICON_SIZE")
+ 
++-- Icons that lead back stay at the left; all others sit beside the cross.
++local STAYS_LEFT = { ["chevron.left"] = true, ["back.top"] = true, ["back.top.rtl"] = true, ["home"] = true, ["appbar.filebrowser"] = true }
++
+ local TitleBar = OverlapGroup:extend{
+     width = nil, -- default to screen width
+     fullscreen = false, -- larger font and small adjustments if fullscreen
+-    align = "center", -- or "left": title & subtitle alignment inside TitleBar ("right" nor supported)
++    align = "left", -- or "left": title & subtitle alignment inside TitleBar ("right" nor supported)
+ 
+     with_bottom_line = false,
+     bottom_line_color = nil, -- default to black
+@@ -47,7 +52,7 @@
+     lang = nil, -- use this language (string) instead of the UI language
+ 
+     title_top_padding = nil, -- computed if none provided
+-    title_h_padding = Size.padding.large, -- horizontal padding (this replaces button_padding on the inner/title side)
++    title_h_padding = nil, -- horizontal padding (this replaces button_padding on the inner/title side)
+     title_subtitle_v_padding = Screen:scaleBySize(3),
+     bottom_v_padding = nil, -- hardcoded default values, different whether with_bottom_line true or false
+ 
+@@ -97,6 +102,16 @@
+         self.width = Screen:getWidth()
+     end
+ 
++    self.align = "left"
++    local wide = self.width >= Screen:getWidth()
++    local side_padding = wide and Screen:scaleBySize(20) or self.button_padding
++    local menu_at_right = self.left_icon and not self.left_icon_stays and not STAYS_LEFT[self.left_icon]
++    if not self.title_h_padding or self._own_h_padding then
++        self._own_h_padding = true
++        self.title_h_padding = Screen:scaleBySize(self.left_icon and not menu_at_right and 8 or wide and 26 or 16)
++    end
++    if self.bottom_line_h_padding and wide then self.bottom_line_h_padding = Screen:scaleBySize(26) end
++
+     local left_icon_size = Screen:scaleBySize(DGENERIC_ICON_SIZE * self.left_icon_size_ratio)
+     local right_icon_size = Screen:scaleBySize(DGENERIC_ICON_SIZE * self.right_icon_size_ratio)
+     self.has_left_icon = false
+@@ -107,22 +122,21 @@
+     local right_icon_reserved_width = 0
+     if self.left_icon then
+         self.has_left_icon = true
+-        left_icon_reserved_width = left_icon_size + self.button_padding
++        left_icon_reserved_width = left_icon_size + side_padding
+     end
+     if self.right_icon then
+         self.has_right_icon = true
+-        right_icon_reserved_width = right_icon_size + self.button_padding
++        right_icon_reserved_width = right_icon_size + side_padding
+     end
+-
+-    if self.align == "center" then
+-        -- Keep title and subtitle text centered even if single button
+-        left_icon_reserved_width = math.max(left_icon_reserved_width, right_icon_reserved_width)
+-        right_icon_reserved_width = left_icon_reserved_width
++    local close_width = right_icon_reserved_width
++    if menu_at_right then
++        right_icon_reserved_width = right_icon_reserved_width + left_icon_size + 2 * self.button_padding
++        left_icon_reserved_width = 0
+     end
+     local title_max_width = self.width - 2*self.title_h_padding - left_icon_reserved_width - right_icon_reserved_width
+-    local subtitle_max_width = self.width - 2*self.title_h_padding
++    local subtitle_max_width = self.width - 2*self.title_h_padding - left_icon_reserved_width
+     if not self.subtitle_fullwidth then
+-        subtitle_max_width = subtitle_max_width - left_icon_reserved_width - right_icon_reserved_width
++        subtitle_max_width = subtitle_max_width - right_icon_reserved_width
+     end
+ 
+     -- Title, subtitle, and their alignment
+@@ -247,10 +261,7 @@
+     if self.subtitle_widget then
+         table.insert(self.title_group, VerticalSpan:new{width = self.title_subtitle_v_padding})
+         if self.align == "left" then
+-            local span_width = self.title_h_padding
+-            if not self.subtitle_fullwidth then
+-                span_width = span_width + left_icon_reserved_width
+-            end
++            local span_width = self.title_h_padding + left_icon_reserved_width
+             self.inner_subtitle_group = HorizontalGroup:new{
+                 HorizontalSpan:new{ width = span_width },
+                 self.subtitle_widget,
+@@ -293,8 +304,8 @@
+             end
+         end
+         local line_widget = LineWidget:new{
+-            dimen = Geom:new{ w = self.width, h = Size.line.thick },
+-            background = self.bottom_line_color
++            dimen = Geom:new{ w = self.width, h = Size.line.thin },
++            background = Blitbuffer.COLOR_GRAY,
+         }
+         if self.bottom_line_h_padding then
+             line_widget.dimen.w = line_widget.dimen.w - 2 * self.bottom_line_h_padding
+@@ -360,15 +371,16 @@
+             width = left_icon_size,
+             height = left_icon_size,
+             padding = self.button_padding,
+-            padding_right = 2 * left_icon_size, -- extend button tap zone
++            padding_left = menu_at_right and Screen:scaleBySize(16) or side_padding,
++            padding_right = menu_at_right and close_width + self.button_padding or 2 * left_icon_size, -- extend button tap zone
+             padding_bottom = left_icon_size,
+-            overlap_align = "left",
++            overlap_align = menu_at_right and "right" or "left",
+             callback = self.left_icon_tap_callback,
+             hold_callback = self.left_icon_hold_callback,
+             allow_flash = self.left_icon_allow_flash,
+             show_parent = self.show_parent,
+         }
+-        table.insert(self, self.left_button)
++        if not menu_at_right then table.insert(self, self.left_button) end
+     end
+     if self.has_right_icon then
+         self.right_button = IconButton:new{
+@@ -377,7 +389,8 @@
+             width = right_icon_size,
+             height = right_icon_size,
+             padding = self.button_padding,
+-            padding_left = 2 * right_icon_size, -- extend button tap zone
++            padding_left = menu_at_right and self.button_padding or 2 * right_icon_size, -- extend button tap zone
++            padding_right = side_padding,
+             padding_bottom = right_icon_size,
+             overlap_align = "right",
+             callback = self.right_icon_tap_callback,
+@@ -387,6 +400,8 @@
+         }
+         table.insert(self, self.right_button)
+     end
++    -- Below the cross, whose place it leaves free: the cross gets the taps there.
++    if self.has_left_icon and menu_at_right then table.insert(self, self.left_button) end
+ 
+     -- Call our base class's init (especially since OverlapGroup has very peculiar self.dimen semantics...)
+     OverlapGroup.init(self)
+@@ -401,6 +416,37 @@
+     OverlapGroup.paintTo(self, bb, x, y)
+ end
+ 
++-- Several icons, from left to right, in place of the ones made here. The cross stays if keep_close.
++function TitleBar:setIcons(icons, keep_close)
++    self._close = self._close or self.right_button
++    if keep_close and self._close then table.insert(icons, self._close) end
++    local gap = Screen:scaleBySize(9)
++    local group = HorizontalGroup:new{ align = "top", overlap_align = "right" }
++    for i, icon in ipairs(icons) do
++        if icon.padding_left then
++            icon.padding_left, icon.padding_right = gap, i == #icons and Screen:scaleBySize(20) or gap
++            icon:update()
++        else -- a word or a sign from a font: as high as the icons
++            local size = icon:getSize()
++            icon = CenterContainer:new{
++                dimen = Geom:new{ w = size.w + 2 * gap, h = (self._close or icons[1]).height + 2 * self.button_padding }, icon,
++            }
++        end
++        table.insert(group, icon)
++    end
++    for i = #self, 2, -1 do
++        if self[i] == self.left_button or self[i] == self.right_button or self[i] == self.icon_group then table.remove(self, i) end
++    end
++    self.icon_group = group
++    self.left_button, self.right_button = nil, group
++    table.insert(self, group)
++    if self.title_widget.setMaxWidth then
++        self.title_widget:setMaxWidth(self.width - Screen:scaleBySize(34) - group:getSize().w)
++        self.inner_title_group:resetLayout()
++        self.title_group:resetLayout()
++    end
++end
++
+ function TitleBar:getHeight()
+     return self.titlebar_height
+ end
+--- a/frontend/ui/widget/toggleswitch.lua
++++ b/frontend/ui/widget/toggleswitch.lua
+@@ -48,7 +48,7 @@
+ 
+     self.toggle_frame = FrameContainer:new{
+         background = Blitbuffer.COLOR_WHITE,
+-        color = Blitbuffer.COLOR_DARK_GRAY,
++        color = Blitbuffer.COLOR_LIGHT_GRAY,
+         radius = Size.radius.window,
+         bordersize = Size.border.thin,
+         padding = Size.padding.small,
+@@ -61,7 +61,7 @@
+     end
+ 
+     local item_padding = Size.padding.default -- only used to check if text truncate needed
+-    local item_border_size = Size.border.thin
++    local item_border_size = Size.border.button
+     local frame_inner_width = self.width - 2*self.toggle_frame.padding - 2* self.toggle_frame.bordersize
+     -- We'll need to adjust items width and distribute the accumulated fractional part to some
+     -- of them for proper visual alignment
+@@ -135,13 +135,13 @@
+         for j = 1, #row do
+             local cell = row[j]
+             if pos == (i - 1) * self.n_pos + j then
+-                cell.color = self.fgcolor
+-                cell.background = self.fgcolor
+-                cell[1][1].fgcolor = Blitbuffer.COLOR_WHITE
++                cell.color = Blitbuffer.COLOR_BLACK
++                cell.background = self.bgcolor
++                cell[1][1].fgcolor = Blitbuffer.COLOR_BLACK
+             else
+                 cell.color = self.bgcolor
+                 cell.background = self.bgcolor
+-                cell[1][1].fgcolor = Blitbuffer.COLOR_BLACK
++                cell[1][1].fgcolor = Blitbuffer.Color8(0x60)
+             end
+         end
+     end
+--- a/frontend/ui/widget/virtualkeyboard.lua
++++ b/frontend/ui/widget/virtualkeyboard.lua
+@@ -48,7 +48,7 @@
+     bordersize = 0,
+     focused_bordersize = Size.border.default,
+     radius = 0,
+-    face = Font:getFace("infont"),
++    face = Font:getFace("cfont"),
+ }
+ 
+ -- For caps lock, it's necessary because after setLayout, the new shift key is no longer the same virtual key
+@@ -57,7 +57,7 @@
+ 
+ function VirtualKey:init()
+     local label_font_size = G_reader_settings:readSetting("keyboard_key_font_size", DEFAULT_LABEL_SIZE)
+-    self.face = Font:getFace("infont", label_font_size)
++    self.face = Font:getFace("cfont", label_font_size)
+     self.bold = G_reader_settings:isTrue("keyboard_key_bold")
+     if self.keyboard.symbolmode_keys[self.label] ~= nil then
+         self.callback = function () self.keyboard:setLayer("Sym") end
+--- a/plugins/coverbrowser.koplugin/listmenu.lua
++++ b/plugins/coverbrowser.koplugin/listmenu.lua
+@@ -132,7 +132,7 @@
+ 
+     -- we'll add a VerticalSpan of same size as underline container for balance
+     local dimen = Geom:new{
+-        w = self.width,
++        w = self.width - 2 * Screen:scaleBySize(16), -- the margins, added when the row is put together
+         h = self.height - 2 * self.underline_h
+     }
+ 
+@@ -174,16 +174,16 @@
+         -- nb items on the right, directory name on the left
+         local wright = TextWidget:new{
+             text = self.mandatory or "",
+-            face = Font:getFace("infont", _fontSize(14, 18)),
++            face = Font:getFace("cfont", _fontSize(13, 15)),
++            fgcolor = Blitbuffer.Color8(0x60),
+         }
+         local pad_width = Screen:scaleBySize(10) -- on the left, in between, and on the right
+         local wleft_width = dimen.w - wright:getWidth() - 3*pad_width
+         local wleft = TextBoxWidget:new{
+             text = BD.directory(self.text),
+-            face = Font:getFace("cfont", _fontSize(20, 24)),
++            face = Font:getFace("NotoSerif-Regular.ttf", _fontSize(17, 18)),
+             width = wleft_width,
+             alignment = "left",
+-            bold = true,
+             height = dimen.h,
+             height_adjust = true,
+             height_overflow_show_ellipsis = true,
+@@ -208,6 +208,7 @@
+     else -- file
+         self.file_deleted = self.entry.dim -- entry with deleted file from History or selected file from FM
+         local fgcolor = self.file_deleted and Blitbuffer.COLOR_DARK_GRAY or nil
++        local gray = fgcolor or Blitbuffer.Color8(0x60)
+ 
+         local bookinfo = BookInfoManager:getBookInfo(self.filepath, self.do_cover_image)
+ 
+@@ -357,7 +358,7 @@
+ 
+             -- Build the right widget
+ 
+-            local fontsize_info = _fontSize(14, 18)
++            local fontsize_info = _fontSize(12, 14)
+ 
+             local wright_items = {align = "right"}
+             local wright_right_padding = 0
+@@ -368,7 +369,7 @@
+                 local wfileinfo = TextWidget:new{
+                     text = fileinfo_str,
+                     face = Font:getFace("cfont", fontsize_info),
+-                    fgcolor = fgcolor,
++                    fgcolor = gray,
+                 }
+                 table.insert(wright_items, wfileinfo)
+             end
+@@ -377,7 +378,7 @@
+                 local wpageinfo = TextWidget:new{
+                     text = pages_str,
+                     face = Font:getFace("cfont", fontsize_info),
+-                    fgcolor = fgcolor,
++                    fgcolor = gray,
+                 }
+                 table.insert(wright_items, wpageinfo)
+             end
+@@ -419,10 +420,10 @@
+             local wmain_right_padding = Screen:scaleBySize(10) -- used only for next calculation
+             local wmain_width = dimen.w - wleft_width - wmain_left_padding - wmain_right_padding - wright_width - wright_right_padding
+ 
+-            local fontname_title = "cfont"
++            local fontname_title = "NotoSerif-Regular.ttf"
+             local fontname_authors = "cfont"
+-            local fontsize_title = _fontSize(20, 24)
+-            local fontsize_authors = _fontSize(18, 22)
++            local fontsize_title = _fontSize(17, 18)
++            local fontsize_authors = _fontSize(13, 15)
+             local wtitle, wauthors
+             local title, authors, reduce_font_size
+             local fixed_font_size = BookInfoManager:getSetting("fixed_item_font_size")
+@@ -480,8 +481,8 @@
+                 end
+             end
+             if reduce_font_size and not fixed_font_size then
+-                fontsize_title = _fontSize(17, 21)
+-                fontsize_authors = _fontSize(15, 19)
++                fontsize_title = _fontSize(16, 17)
++                fontsize_authors = _fontSize(12, 14)
+             end
+             if bookinfo.unsupported then
+                 -- Let's show this fact in place of the anyway empty authors slot
+@@ -507,7 +508,6 @@
+                     height_adjust = true,
+                     height_overflow_show_ellipsis = true,
+                     alignment = "left",
+-                    bold = true,
+                     fgcolor = fgcolor,
+                 }
+             end
+@@ -525,7 +525,7 @@
+                     height_adjust = true,
+                     height_overflow_show_ellipsis = true,
+                     alignment = "left",
+-                    fgcolor = fgcolor,
++                    fgcolor = gray,
+                 }
+             end
+             while true do
+@@ -643,11 +643,11 @@
+                 -- If we have it, we need to build a more complex widget with
+                 -- this date on the right
+                 local fileinfo_str = self.mandatory
+-                local fontsize_info = _fontSize(14, 18)
++                local fontsize_info = _fontSize(12, 14)
+                 local wfileinfo = TextWidget:new{
+                     text = fileinfo_str,
+                     face = Font:getFace("cfont", fontsize_info),
+-                    fgcolor = fgcolor,
++                    fgcolor = gray,
+                 }
+                 local wpageinfo = TextWidget:new{ -- Empty but needed for similar positioning
+                     text = "",
+@@ -672,14 +672,14 @@
+             end
+             local text = BD.filename(self.text)
+             local text_widget
+-            local fontsize_no_bookinfo = _fontSize(18, 22)
++            local fontsize_no_bookinfo = _fontSize(17, 18)
+             repeat
+                 if text_widget then
+                     text_widget:free(true)
+                 end
+                 text_widget = TextBoxWidget:new{
+                     text = text .. hint,
+-                    face = Font:getFace("cfont", fontsize_no_bookinfo),
++                    face = Font:getFace("NotoSerif-Regular.ttf", fontsize_no_bookinfo),
+                     width = dimen.w - 2 * Screen:scaleBySize(10) - wright_width - wright_right_padding,
+                     alignment = "left",
+                     fgcolor = fgcolor,
+@@ -719,7 +719,8 @@
+     -- Add some pad at top to balance with hidden underline line at bottom
+     self._underline_container[1] = VerticalGroup:new{
+         VerticalSpan:new{ width = self.underline_h },
+-        widget
++        widget,
++        HorizontalSpan:new{ width = self.width }, -- as wide as the page: this centers the row
+     }
+ end
+ 
+@@ -756,7 +757,7 @@
+         if BD.mirroredUILayout() then
+             ix = 0
+         else
+-            ix = self.width - corner_mark:getSize().w
++            ix = self.width - corner_mark:getSize().w - Screen:scaleBySize(26)
+         end
+         local iy = self.height - corner_mark:getSize().h
+         corner_mark:paintTo(bb, x+ix, y+iy)
+@@ -905,9 +906,14 @@
+ 
+ function ListMenu:_updateItemsBuildUI()
+     -- Build our list
+-    local line_widget = LineWidget:new{
+-        dimen = Geom:new{ w = self.width or self.screen_w, h = Size.line.thin },
+-        background = Blitbuffer.COLOR_DARK_GRAY,
++    local margin = Screen:scaleBySize(26)
++    local line_widget = HorizontalGroup:new{
++        HorizontalSpan:new{ width = margin },
++        LineWidget:new{
++            dimen = Geom:new{ w = (self.width or self.screen_w) - 2 * margin, h = Size.line.thin },
++            background = Blitbuffer.COLOR_LIGHT_GRAY,
++        },
++        HorizontalSpan:new{ width = margin },
+     }
+     table.insert(self.item_group, line_widget)
+     local idx_offset = (self.page - 1) * self.perpage
+--- a/plugins/statistics.koplugin/calendarview.lua
++++ b/plugins/statistics.koplugin/calendarview.lua
+@@ -141,7 +141,7 @@
+     end
+     self[1] = FrameContainer:new{
+         padding = 0,
+-        color = self.is_future and Blitbuffer.COLOR_GRAY or Blitbuffer.COLOR_BLACK,
++        color = self.is_future and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_GRAY,
+         bordersize = self.border,
+         width = self.width,
+         height = self.height,
+@@ -877,7 +877,7 @@
+     self.timeline_offset = self.titlebar_height + #self.book_items * self.book_item_height + Size.padding.default
+     self.timeline_height = self.dimen.h - self.timeline_offset
+     if self.pages > 1 then
+-        self.footer_page:setText(T(_("Page %1 of %2"), self.show_page, self.pages), self.footer_center_width)
++        self.footer_page:setText(T("%1 of %2", self.show_page, self.pages), self.footer_center_width)
+         self.footer_page:enable()
+ 
+         self.footer_left:enableDisable(self.show_page > 1)
+--- a/plugins/vocabbuilder.koplugin/main.lua
++++ b/plugins/vocabbuilder.koplugin/main.lua
+@@ -1312,7 +1312,7 @@
+     self.title_bar = TitleBar:new{
+         width = self.dimen.w,
+         align = "center",
+-        title_face = Font:getFace("smallinfofontbold"),
++        title_face = Font:getFace("smalltfont"),
+         bottom_line_color = Blitbuffer.COLOR_LIGHT_GRAY,
+         with_bottom_line = true,
+         bottom_line_h_padding = Size.padding.large,
+@@ -1631,7 +1631,7 @@
+     if #self.main_content == 0 then
+         table.insert(self.main_content, HorizontalSpan:new{width = self.item_width})
+     end
+-    self.footer_page:setText(T(_("Page %1 of %2"), self.show_page, self.pages), self.footer_center_width)
++    self.footer_page:setText(T("%1 of %2", self.show_page, self.pages), self.footer_center_width)
+     if self.pages > 1 then
+         self.footer_page:enable()
+     else
+--- a/reader.lua
++++ b/reader.lua
+@@ -160,6 +160,9 @@
+ local CanvasContext = require("document/canvascontext")
+ CanvasContext:init(Device)
+ 
++-- The Folyux look, before any widget is loaded
++dofile("plugins/folyux.koplugin/folyux_look.lua")
++
+ -- Update the version log file if there was an update or the device has changed
+ Version:updateVersionLog(Device.model)
+ 

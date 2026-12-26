@@ -1,0 +1,236 @@
+--- a/dualzoom.lua
++++ b/dualzoom.lua
+@@ -0,0 +1,126 @@
++--[[--
++Local addition: zoom for Comic Reader's two-page view.
++
++Comic Reader cannot zoom while it shows two pages, so the visible spread is
++rendered larger, joined into one image and opened in KOReader's ImageViewer.
++@module leadingmangazoom.dualzoom
++]]--
++
++local Blitbuffer = require("ffi/blitbuffer")
++local Device = require("device")
++local Geom = require("ui/geometry")
++local ImageViewer = require("ui/widget/imageviewer")
++local UIManager = require("ui/uimanager")
++local logger = require("logger")
++local Screen = Device.screen
++
++-- Size of the joined image relative to the spread on screen, and its limit.
++local RENDER_FACTOR = 2
++local MAX_PIXELS = 10 * 1000 * 1000
++-- Pinching to within this much of the whole spread returns to the page view.
++local CLOSE_FACTOR = 1.05
++
++local DualZoom = {}
++
++-- Returns the joined image, and the width and height of the spread on screen.
++function DualZoom:render(ui)
++    local view = ui.view
++    local states = view.page_states
++    if not states or #states == 0 then return end
++
++    local width, height = 0, 0
++    for _, state in ipairs(states) do
++        width = width + state.dimen.w
++        height = math.max(height, state.dimen.h)
++    end
++    if width <= 0 or height <= 0 then return end
++    local factor = math.max(1, math.min(RENDER_FACTOR, math.sqrt(MAX_PIXELS / (width * height))))
++
++    -- Same left-to-right order as Comic Reader's draw2Pages.
++    local ordered = {}
++    for _, state in ipairs(states) do
++        if ui.paging.document_settings.dual_page_mode_rtl then
++            table.insert(ordered, 1, state)
++        else
++            table.insert(ordered, state)
++        end
++    end
++
++    local rotation = view.state.rotation or 0
++    local parts, total_w, total_h = {}, 0, 0
++    for i, state in ipairs(ordered) do
++        local native = ui.document:getNativePageDimensions(state.page)
++        local rect = Geom:new{ x = 0, y = 0, w = native.w, h = native.h }
++        local zoom = state.zoom * factor
++        rect.scaled_rect = ui.document:transformRect(rect, zoom, rotation)
++        parts[i] = { page = state.page, rect = rect, zoom = zoom }
++        total_w = total_w + rect.scaled_rect.w
++        total_h = math.max(total_h, rect.scaled_rect.h)
++    end
++
++    local image
++    local x = 0
++    for _, part in ipairs(parts) do
++        local size = part.rect.scaled_rect
++        local tile = ui.document:renderPage(part.page, part.rect, part.zoom, rotation, 1.0, 1.0, true)
++        if not image then
++            image = Blitbuffer.new(total_w, total_h, tile.bb:getType())
++            image:fill(Blitbuffer.COLOR_WHITE)
++        end
++        -- Copy right away: the tile belongs to the cache, which may free it later.
++        image:blitFrom(tile.bb, x, math.floor((total_h - size.h) / 2), 0, 0, size.w, size.h)
++        x = x + size.w
++    end
++    return image, width, height
++end
++
++function DualZoom:show(ui, ges)
++    local image, width, height = self:render(ui)
++    if not image then return false end
++
++    -- Centre on the spot that was spread; the spread is centred on the screen.
++    local x_ratio, y_ratio = 0.5, 0.5
++    if ges and ges.pos then
++        x_ratio = 0.5 + (ges.pos.x - Screen:getWidth() / 2) / width
++        y_ratio = 0.5 + (ges.pos.y - Screen:getHeight() / 2) / height
++        x_ratio = math.max(0, math.min(1, x_ratio))
++        y_ratio = math.max(0, math.min(1, y_ratio))
++    end
++
++    local fit = math.min(Screen:getWidth() / image:getWidth(), Screen:getHeight() / image:getHeight())
++    local viewer = ImageViewer:new{
++        image = image,
++        image_disposable = true,
++        with_title_bar = false,
++        fullscreen = true,
++        scale_factor = 1,
++        _center_x_ratio = x_ratio,
++        _center_y_ratio = y_ratio,
++    }
++    -- As in single-page view: a tap, or pinching all the way out, goes back.
++    viewer.onTap = function(this)
++        this:onClose()
++        return true
++    end
++    viewer.onPinch = function(this, arg, ges_pinch)
++        ImageViewer.onPinch(this, arg, ges_pinch)
++        if this.scale_factor <= fit * CLOSE_FACTOR then
++            this:onClose()
++        end
++        return true
++    end
++    UIManager:show(viewer)
++    return true
++end
++
++-- A failure here must never take the reader down with it.
++function DualZoom:onSpread(ui, ges)
++    local ok, result = pcall(self.show, self, ui, ges)
++    if not ok then
++        logger.warn("LeadingMangaZoom: two-page zoom failed:", result)
++        return false
++    end
++    return result
++end
++
++return DualZoom
+\ No newline at end of file
+--- a/grid.lua
++++ b/grid.lua
+@@ -127,7 +127,7 @@
+     return self:isRTL() and RTL_ORDER or LTR_ORDER
+ end
+ 
+-function Grid:setupTouchZones(is_supported)
++function Grid:setupTouchZones(is_supported, on_dual_spread)
+     if not Device:isTouchDevice() then return end
+ 
+     local zones = {}
+@@ -203,6 +203,10 @@
+         overrides = { "spread_gesture" },
+         screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
+         handler = function(ges)
++            -- Local change: two-page view has its own zoom.
++            if self.page_zoom_enabled and on_dual_spread and on_dual_spread(ges) then
++                return true
++            end
+             if is_supported() and self.page_zoom_enabled then
+                 if not self.expanded_cell then return self:expandPage(ges) end
+                 return self:zoomBy(self:gestureFactor(ges), ges)
+--- a/main.lua
++++ b/main.lua
+@@ -12,6 +12,7 @@
+ local Settings = dofile(plugin_dir .. "settings.lua")
+ local AutoRotate = dofile(plugin_dir .. "autorotate.lua")
+ local Grid = dofile(plugin_dir .. "grid.lua")
++local DualZoom = dofile(plugin_dir .. "dualzoom.lua") -- local addition
+ local PageSplit = dofile(plugin_dir .. "pagesplit.lua")
+ local Menu = dofile(plugin_dir .. "menu.lua")
+ local Updater = dofile(plugin_dir .. "updater.lua")
+@@ -77,17 +78,17 @@
+ end
+ 
+ function LeadingMangaZoom:onReaderReady()
+-    -- Opt-in, at most once a day, never turns Wi-Fi on by itself.
+-    pcall(Updater.maybeAutoCheck, Updater)
+     Grid:init(self.ui, Settings)
+-    PageSplit:init(self.ui, Settings, Grid, function() return self:isComic() end)
++    PageSplit:init(self.ui, Settings, Grid, function() return self:isComic() and not self:isDualPageView() end)
+     if not self:isComic() then return end
+     AutoRotate:init(Settings, PageSplit.enabled)
+     -- The opening PageUpdate occurs before ReaderReady. Wait until every
+     -- reader module has initialized, then apply settings to the current page.
+     self.ui:registerPostReaderReadyCallback(function()
+-        local is_comic = function() return self:isComic() end
+-        Grid:setupTouchZones(is_comic)
++        local is_comic = function() return self:isComic() and not self:isDualPageView() end
++        Grid:setupTouchZones(is_comic, function(ges)
++            return self:isComic() and self:isDualPageView() and DualZoom:onSpread(self.ui, ges)
++        end)
+         PageSplit:installNavigation()
+         -- Quadrant navigation continues onto the next page, except onto a
+         -- split spread, whose halves PageSplit already shows separately.
+@@ -110,8 +111,19 @@
+     return ext and SUPPORTED_EXTENSIONS[ext:lower()] or false
+ end
+ 
++-- Local change: true while Comic Reader (comicreader.koplugin) shows two pages
++-- side by side. It manages zoom itself then, so this plugin stays out of the way.
++function LeadingMangaZoom:isDualPageView()
++    local paging = self.ui and self.ui.paging
++    if not paging or not paging.document_settings
++            or type(paging.isDualPageEnabled) ~= "function" then
++        return false
++    end
++    return paging:isDualPageEnabled() and true or false
++end
++
+ function LeadingMangaZoom:onPageUpdate(pageno)
+-    if self.ready and self:isComic() then
++    if self.ready and self:isComic() and not self:isDualPageView() then
+         Grid:onPageUpdate(pageno)
+         AutoRotate:onPageUpdate(self.ui.document, pageno)
+         PageSplit:onPageUpdate(self.ui.document, pageno)
+@@ -155,14 +167,16 @@
+ end
+ 
+ function LeadingMangaZoom:addToMainMenu(menu_items)
+-    menu_items.leadingmangazoom = Menu:build(self, Grid, AutoRotate, PageSplit, Settings, Updater)
++    menu_items.leadingmangazoom = Menu:build(self, Grid, AutoRotate, PageSplit, Settings, nil) -- Folyux: no updater, it would undo our changes
+ end
+ 
+ function LeadingMangaZoom:onCloseDocument()
+     self.ready = false
+     if Grid.expanded_cell then Grid:collapse() end
+     Grid:reset()
+-    if AutoRotate.last_portrait_rotation_mode ~= nil then
++    -- Local change: only undo a rotation when auto-rotate is on, so closing a
++    -- chapter does not leave landscape (and Comic Reader's two-page view).
++    if AutoRotate.enabled and AutoRotate.last_portrait_rotation_mode ~= nil then
+         AutoRotate:restorePortrait()
+     end
+     AutoRotate:reset()
+--- a/settings.lua
++++ b/settings.lua
+@@ -15,7 +15,7 @@
+     grid_rtl_enabled = false,
+     grid_navigation_enabled = true,
+     page_zoom_enabled = true,
+-    autorotate_enabled = true,
++    autorotate_enabled = false, -- local change: would trigger Comic Reader's two-page view
+     rotate_clockwise = true,
+     pagesplit_enabled = false,
+     double_tap_zoom = false,

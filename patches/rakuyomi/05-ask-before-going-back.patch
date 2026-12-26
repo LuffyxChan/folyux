@@ -1,0 +1,23 @@
+--- a/ChapterListing.lua
++++ b/ChapterListing.lua
+@@ -1063,9 +1063,17 @@
+       local prevChapter = findPreviousChapter(self.chapters, chapter)
+ 
+       if prevChapter ~= nil then
+-        logger.info("opening previous chapter", prevChapter)
+-        local prevChapterDownloadJob = self.preload_jobs[prevChapter.id] or nil
+-        self:openChapterOnReader(prevChapter, prevChapterDownloadJob)
++        -- Folyux: asks first, because a touch on the wrong side of the first page is easily made.
++        UIManager:show(ConfirmBox:new {
++          text = "Go back to the previous chapter?\n\n" .. getChapterDisplayName(prevChapter),
++          ok_text = "Go back",
++          cancel_text = "Stay here",
++          ok_callback = function()
++            logger.info("opening previous chapter", prevChapter)
++            local prevChapterDownloadJob = self.preload_jobs[prevChapter.id] or nil
++            self:openChapterOnReader(prevChapter, prevChapterDownloadJob)
++          end
++        })
+         return true
+       end
+ 

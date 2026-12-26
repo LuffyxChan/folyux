@@ -1,0 +1,88 @@
+#!/bin/sh
+# Name: @NAME@
+# Author: Based on KOReader
+# Icon: data:image/png;base64,@ICON@
+# DontUseFBInk
+
+# Starts @NAME@. If an install file is waiting, unpacks it first.
+# Only writes inside $APP, apart from making the empty Books and Manga folders, and removes nothing outside it.
+BASE="${FOLYUX_BASE:-/mnt/us}"
+APP="${BASE}/@ID@"
+PKG="${BASE}/@ID@-install.tar"
+LOG="${BASE}/@ID@-install.log"
+WORK="${FOLYUX_WORK:-/var/tmp}"
+
+say() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >>"${LOG}"
+    command -v eips >/dev/null 2>&1 && eips 2 38 "$1                    " >/dev/null 2>&1
+}
+
+install_pkg() {
+    say "Installing @NAME@, please wait..."
+    # The user storage may not allow running programs, so use a copy of GNU tar when there is one.
+    TAR="tar"
+    FLAGS=""
+    for t in "${APP}/tar" "${BASE}/koreader/tar"; do
+        if [ -f "$t" ] && cp -f "$t" "${WORK}/@ID@-tar" && chmod 755 "${WORK}/@ID@-tar" \
+            && "${WORK}/@ID@-tar" --version >/dev/null 2>&1; then
+            TAR="${WORK}/@ID@-tar"
+            # This storage has no file owners or modes; without these options tar reports errors for every file.
+            FLAGS="--no-same-permissions --no-same-owner"
+            break
+        fi
+    done
+
+    # Refuse a damaged or half-copied file, or one holding anything outside our folder.
+    if ! "${TAR}" -tf "${PKG}" >"${WORK}/@ID@-list" 2>>"${LOG}" \
+        || ! grep -q '^@ID@/install-complete$' "${WORK}/@ID@-list" \
+        || grep -v '^@ID@/' "${WORK}/@ID@-list" | grep -q . \
+        || grep -q '\.\./' "${WORK}/@ID@-list"; then
+        say "Install file is damaged. Copy it again."
+        rm -f "${WORK}/@ID@-list" "${WORK}/@ID@-tar"
+        return 1
+    fi
+
+    OLD="${WORK}/@ID@-old-index"
+    rm -f "${OLD}" "${APP}/install-complete"
+    [ -f "${APP}/ota/package.index" ] && cp -f "${APP}/ota/package.index" "${OLD}"
+
+    if "${TAR}" ${FLAGS} -xf "${PKG}" -C "${BASE}" 2>>"${LOG}" && [ -f "${APP}/install-complete" ]; then
+        # Remove program files that the new version no longer has. Personal files are never listed.
+        if [ -f "${OLD}" ]; then
+            grep -xvFf "${APP}/ota/package.index" "${OLD}" | grep '^@ID@/' | grep -v '\.\./' \
+                | while IFS= read -r f; do rm -f "${BASE}/${f}"; done
+        fi
+        rm -f "${PKG}"
+        mkdir -p "${BASE}/Books" "${BASE}/Manga"
+        sync
+        say "@NAME@ is installed."
+        r=0
+    else
+        say "Install failed. Is the Kindle full?"
+        r=1
+    fi
+    rm -f "${OLD}" "${WORK}/@ID@-list" "${WORK}/@ID@-tar"
+    return $r
+}
+
+# Bring over settings from KOReader, once, and never over existing ones.
+seed_settings() {
+    [ -d "${APP}/first-run-data" ] || return 0
+    if [ ! -f "${APP}/settings.reader.lua" ]; then
+        cp -rf "${APP}/first-run-data/." "${APP}/" || { say "Could not copy your settings."; return 0; }
+    fi
+    rm -rf "${APP}/first-run-data"
+}
+
+if [ -f "${PKG}" ]; then
+    install_pkg || sleep 5
+fi
+if [ ! -f "${APP}/install-complete" ]; then
+    say "@NAME@ is not installed completely."
+    sleep 5
+    exit 1
+fi
+seed_settings
+cd "${APP}" || exit 1
+unset KOREADER_DIR
+exec sh ./koreader.sh --asap

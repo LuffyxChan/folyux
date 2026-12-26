@@ -1,0 +1,35 @@
+--- a/ChapterListing.lua
++++ b/ChapterListing.lua
+@@ -103,6 +103,15 @@
+   self.preload_jobs = {}
+ end
+ 
++--- Folyux: this list is kept while a chapter is read, and the screen may have been turned meanwhile.
++function ChapterListing:fitScreen()
++  if self.width == Screen:getWidth() then return end
++  local on_return, jobs, page = self.on_return_callback, self.preload_jobs, self.page
++  self:init()
++  self.on_return_callback, self.preload_jobs, self.page = on_return, jobs, page
++  self:patchTitleBar(#self.langs >= 2 and #self.langs_selected or 0)
++end
++
+ function ChapterListing:onClose(call_return)
+   UIManager:close(self)
+   if self.on_return_callback and call_return ~= false then
+@@ -1008,6 +1017,7 @@
+ function ChapterListing:openChapterOnReader(chapter, download_job, on_opened)
+   self:downloadChapter(chapter, download_job, function(manga_path)
+     local onReturnCallback = function()
++      self:fitScreen()
+       self:updateItems()
+       self:prunePreloadJobs()
+ 
+@@ -1054,6 +1064,8 @@
+         self:openChapterOnReader(nextChapter, nextChapterDownloadJob)
+       else
+         MangaReader:closeReaderUi(function()
++          self:fitScreen()
++          self:updateItems()
+           UIManager:show(self)
+         end)
+       end

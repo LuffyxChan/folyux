@@ -1,0 +1,440 @@
+--- a/AvailableSourcesListing.lua
++++ b/AvailableSourcesListing.lua
+@@ -344,63 +344,35 @@
+ 
+   if #self.langs > 0 then
+     local count = #self.langs_selected
+-    buttons[#buttons + 1] = VerticalGroup:new {
+-      Button:new {
++    buttons[#buttons + 1] = Button:new {
+         text = Icons.LANG .. (count > 0 and " " .. count or ""),
+         face = SMALL_FONT_FACE,
+         bordersize = 0,
+         enabled = true,
+-        width = left_icon_size,
+-        height = left_icon_size,
+         text_font_size = 16,
+         text_font_bold = false,
+         callback = function()
+           self:showSelectLanguage()
+         end,
+-      },
+-      VerticalSpan:new {
+-        width = left_icon_size / 2,
+-      },
+-    }
++      }
+   end
+ 
+   if #self.repos > 0 then
+     local repo_count = #self.repos_selected
+-    buttons[#buttons + 1] = VerticalGroup:new {
+-      Button:new {
++    buttons[#buttons + 1] = Button:new {
+         text = Icons.REPO .. (repo_count > 0 and " " .. repo_count or ""),
+         face = SMALL_FONT_FACE,
+         bordersize = 0,
+         enabled = true,
+-        width = left_icon_size,
+-        height = left_icon_size,
+         text_font_size = 16,
+         text_font_bold = false,
+         callback = function()
+           self:showSelectRepos()
+         end,
+-      },
+-      VerticalSpan:new {
+-        width = left_icon_size / 2,
+-      },
+-    }
++      }
+   end
+ 
+-  -- Insert the filter buttons on the left side of the title bar. When the
+-  -- menu has no left icon, the close button lives at [2], so we must insert
+-  -- instead of replacing it. The buttons must be grouped in a single widget:
+-  -- the title bar is an OverlapGroup, where separate children would all be
+-  -- painted at the same position and overlap each other. The group is only
+-  -- inserted once; later calls replace it in place, otherwise the stale
+-  -- copies would be painted on top of the fresh one.
+-  local filter_group = HorizontalGroup:new(buttons)
+-  self.title_bar.left_button = filter_group
+-  if self.filter_group and self.title_bar[2] == self.filter_group then
+-    self.title_bar[2] = filter_group
+-  else
+-    table.insert(self.title_bar, 2, filter_group)
+-  end
+-  self.filter_group = filter_group
++  self.title_bar:setIcons(buttons, true)
+ end
+ 
+ ---@private
+--- a/ChapterListPopup.lua
++++ b/ChapterListPopup.lua
+@@ -60,7 +60,7 @@
+ local function calcItemsPerPage(screen_h, top_height, bottom_height, font_size, item_width)
+   local text_h = TextWidget:new {
+     text = "Xg",
+-    face = Font:getFace(SMALL_FONT_NAME, font_size),
++    face = Font:getFace("NotoSerif-Regular.ttf", font_size),
+   }:getSize().h
+   local sample = ChapterMenuItem:new {
+     text = "Xg",
+@@ -139,7 +139,7 @@
+ 
+   local item_text_h = TextWidget:new {
+     text = "Xg",
+-    face = Font:getFace(SMALL_FONT_NAME, self.font_size),
++    face = Font:getFace("NotoSerif-Regular.ttf", self.font_size),
+   }:getSize().h
+   local item_sample = ChapterMenuItem:new {
+     text = "Xg",
+@@ -263,7 +263,7 @@
+     table.insert(self.layout, { menu_item })
+   end
+ 
+-  self.page_indicator:setText(self.current_page .. " / " .. self.total_pages)
++  self.page_indicator:setText(self.current_page .. " of " .. self.total_pages)
+ 
+   local search_btn = Button:new {
+     icon = "appbar.search",
+--- a/ChapterListing.lua
++++ b/ChapterListing.lua
+@@ -194,7 +194,7 @@
+   local left_icon_size = Screen:scaleBySize(DGENERIC_ICON_SIZE * left_icon_size_ratio)
+   local button_padding = Screen:scaleBySize(11)
+ 
+-  self.title_bar.left_button = HorizontalGroup:new {
++  local icons = {
+     IconButton:new {
+       icon = "appbar.menu",
+       icon_rotation_angle = self.left_icon_rotation_angle,
+@@ -222,33 +222,21 @@
+     },
+   }
+   if count_lang >= 2 then
+-    table.insert(self.title_bar.left_button,
+-      VerticalGroup:new {
+-        Button:new {
++    table.insert(icons,
++      Button:new {
+           text = Icons.LANG .. " " .. count_lang,
+           face = SMALL_FONT_FACE,
+           bordersize = 0,
+           enabled = true,
+-          width = left_icon_size,
+-          height = left_icon_size,
+           text_font_size = 16,
+           text_font_bold = false,
+           callback = function()
+             self:showSelectLanguage()
+           end
+-        },
+-        VerticalSpan:new {
+-          width = left_icon_size / 2
+-        }
+-      })
++        })
+   end
+ 
+-  --- [1] title
+-  --- [2] left button
+-  --- [3] right button
+-  if self.title_bar[2] ~= nil then
+-    self.title_bar[2] = self.title_bar.left_button
+-  end
++  self.title_bar:setIcons(icons, true)
+ end
+ 
+ --- @private
+--- a/CookieSyncView.lua
++++ b/CookieSyncView.lua
+@@ -43,8 +43,8 @@
+     self.covers_fullscreen = true
+   end
+ 
+-  local border_size = Size.border.window
+-  local padding = Size.padding.large
++  local border_size = 0
++  local padding = Size.padding.fullscreen
+ 
+   self.inner_dimen = Geom:new {
+     w = self.dimen.w - 2 * border_size,
+--- a/LibraryView.lua
++++ b/LibraryView.lua
+@@ -206,7 +206,7 @@
+   local right_icon_size = Screen:scaleBySize(DGENERIC_ICON_SIZE * right_icon_size_ratio)
+   local button_padding = Screen:scaleBySize(11)
+ 
+-  self.title_bar.left_button = HorizontalGroup:new {
++  local icons = {
+     IconButton:new {
+       icon = "appbar.settings",
+       icon_rotation_angle = self.left_icon_rotation_angle,
+@@ -301,17 +301,11 @@
+   ---@type boolean
+   local hide_top_close = self.hide_top_close or false
+   local right_widgets = {
+-    HorizontalSpan:new {
+-      width = Screen:getWidth() - button_padding - right_icon_size - button_padding * 2 - right_icon_size - button_padding * 2 - (not hide_top_close and (right_icon_size + button_padding) or 0),
+-    },
+-    VerticalGroup:new {
+-      Button:new {
++    Button:new {
+         text = Icons.FA_BELL .. count_notify,
+         face = SMALL_FONT_FACE,
+         bordersize = 0,
+         enabled = true,
+-        width = right_icon_size,
+-        height = right_icon_size,
+         text_font_size = 16,
+         text_font_bold = false,
+         callback = function()
+@@ -326,10 +320,6 @@
+           end)
+         end
+       },
+-      VerticalSpan:new {
+-        width = right_icon_size / 2
+-      }
+-    },
+     IconButton:new {
+       icon = "appbar.search",
+       width = right_icon_size,
+@@ -354,17 +344,10 @@
+     })
+   end
+ 
+-  self.title_bar.right_button = HorizontalGroup:new(right_widgets)
+-
+-  --- [1] title
+-  --- [2] left button
+-  --- [3] right button
+-  if self.title_bar[2] ~= nil then
+-    self.title_bar[2] = self.title_bar.left_button
+-  end
+-  if self.title_bar[3] ~= nil then
+-    self.title_bar[3] = self.title_bar.right_button
++  for _, icon in ipairs(right_widgets) do
++    icons[#icons + 1] = icon
+   end
++  self.title_bar:setIcons(icons)
+ end
+ 
+ --- @private
+--- a/MenuItem.lua
++++ b/MenuItem.lua
+@@ -11,7 +11,7 @@
+ --]]
+ local MenuItem = InputContainer:extend {
+   font = "smallinfofont",
+-  infont = "infont",
++  infont = "cfont",
+   linesize = Size.line.medium,
+   single_line = true,
+   multilines_forced = false, -- set to true to always use TextBoxWidget
+--- a/OAuthFlowView.lua
++++ b/OAuthFlowView.lua
+@@ -51,8 +51,8 @@
+     self.covers_fullscreen = true
+   end
+ 
+-  local border_size = Size.border.window
+-  local padding = Size.padding.large
++  local border_size = 0
++  local padding = Size.padding.fullscreen
+   self.inner_dimen = Geom:new {
+     w = self.dimen.w - 2 * border_size,
+     h = self.dimen.h - 2 * border_size,
+--- a/Settings.lua
++++ b/Settings.lua
+@@ -548,8 +548,8 @@
+     self.covers_fullscreen = true -- hint for UIManager:_repaint()
+   end
+ 
+-  local border_size = Size.border.window
+-  local padding = Size.padding.large
++  local border_size = 0
++  local padding = Size.padding.fullscreen
+ 
+   self.inner_dimen = Geom:new {
+     w = self.dimen.w - 2 * border_size,
+@@ -566,10 +566,10 @@
+     local key = tuple[1]
+     local definition = tuple[2]
+     if definition.type == 'divider' then
++      table.insert(vertical_group, require("ui/widget/verticalspan"):new { width = require("device").screen:scaleBySize(18) })
+       table.insert(vertical_group, TextWidget:new {
+         text = definition.title,
+-        face = Font:getFace("cfont"),
+-        bold = true,
++        face = Font:getFace("x_smalltfont"),
+       })
+     elseif definition.type == 'label' then
+       table.insert(vertical_group, SettingItem:new {
+--- a/SourceSettings.lua
++++ b/SourceSettings.lua
+@@ -140,8 +140,8 @@
+     self.covers_fullscreen = true -- hint for UIManager:_repaint()
+   end
+ 
+-  local border_size = Size.border.window
+-  local padding = Size.padding.large
++  local border_size = 0
++  local padding = Size.padding.fullscreen
+ 
+   self.inner_dimen = Geom:new {
+     w = self.dimen.w - 2 * border_size,
+--- a/TaskManagerView.lua
++++ b/TaskManagerView.lua
+@@ -136,8 +136,8 @@
+   -- device; the header taps are consumed by the header cells anyway).
+   TopZoneHandler.enableTopZoneHandler(self, 0.06)
+ 
+-  local border_size = Size.border.window
+-  local padding = Size.padding.large
++  local border_size = 0
++  local padding = Size.padding.fullscreen
+ 
+   self.inner_dimen = Geom:new {
+     w = self.dimen.w - 2 * border_size,
+@@ -689,8 +689,8 @@
+     h = Screen:getHeight(),
+   }
+ 
+-  local border_size = Size.border.window
+-  local padding = Size.padding.large
++  local border_size = 0
++  local padding = Size.padding.fullscreen
+   self.inner_dimen = Geom:new {
+     w = self.dimen.w - 2 * border_size,
+     h = self.dimen.h - 2 * border_size,
+--- a/TrackingSettings.lua
++++ b/TrackingSettings.lua
+@@ -315,8 +315,8 @@
+     self.covers_fullscreen = true
+   end
+ 
+-  local border_size = Size.border.window
+-  local padding = Size.padding.large
++  local border_size = 0
++  local padding = Size.padding.fullscreen
+ 
+   self.inner_dimen = Geom:new {
+     w = self.dimen.w - 2 * border_size,
+@@ -335,9 +335,9 @@
+     if definition.type == 'divider' then
+       local divider = TextWidget:new {
+         text = definition.title,
+-        face = Font:getFace("cfont"),
+-        bold = true,
++        face = Font:getFace("x_smalltfont"),
+       }
++      table.insert(vertical_group, require("ui/widget/verticalspan"):new { width = require("device").screen:scaleBySize(18) })
+       table.insert(vertical_group, divider)
+ 
+       if definition.service then
+--- a/patch/MenuItemCover.lua
++++ b/patch/MenuItemCover.lua
+@@ -109,7 +109,7 @@
+   }
+ 
+   -- Font for main text (may have its size decreased to make text fit)
+-  self.face = Font:getFace(self.font, self.font_size)
++  self.face = Font:getFace("NotoSerif-Regular.ttf", self.font_size)
+   -- Font for "mandatory" on the right
+   self.info_face = Font:getFace(self.infont, self.infont_size)
+   -- Font for post_text if any: for now, this is only used with TOC, showing
+@@ -268,7 +268,7 @@
+       logger.dbg("multilines_show_more_text trying font size", font_size)
+       item_name = TextBoxWidget:new {
+         text = text,
+-        face = Font:getFace(self.font, font_size),
++        face = Font:getFace("NotoSerif-Regular.ttf", font_size),
+         width = available_width,
+         alignment = "left",
+         bold = self.bold,
+--- a/patch/MenuItemGrid.lua
++++ b/patch/MenuItemGrid.lua
+@@ -53,7 +53,7 @@
+   -- Main text (Title)
+   local title_widget
+   if show_title then
+-    self.face = Font:getFace(self.font, self.font_size)
++    self.face = Font:getFace("NotoSerif-Regular.ttf", self.font_size)
+     title_widget = TextWidget:new {
+       text = self.text,
+       face = self.face,
+--- a/widgets/SettingItem.lua
++++ b/widgets/SettingItem.lua
+@@ -1,15 +1,19 @@
++local Blitbuffer = require("ffi/blitbuffer")
+ local Font = require("ui/font")
++local Geom = require("ui/geometry")
+ local GestureRange = require("ui/gesturerange")
+ local InputContainer = require("ui/widget/container/inputcontainer")
++local LineWidget = require("ui/widget/linewidget")
+ local Screen = require("device").screen
++local Size = require("ui/size")
+ local TextBoxWidget = require("ui/widget/textboxwidget")
+ local UIManager = require("ui/uimanager")
++local VerticalGroup = require("ui/widget/verticalgroup")
++local VerticalSpan = require("ui/widget/verticalspan")
+ 
+ local SettingItemValue = require("widgets/SettingItemValue")
+ local SpacedBetweenHorizontalGroup = require("widgets/SpacedBetweenHorizontalGroup")
+ 
+-local SETTING_ITEM_FONT_SIZE = 18
+-
+ --- @class SettingItem: { [any]: any }
+ --- @field value_definition ValueDefinition
+ local SettingItem = InputContainer:extend {
+@@ -30,7 +34,7 @@
+     -- `title`, however this is a implementation detail of Aidoku's extensions and it shouldn't
+     -- leak here
+     text = self.label,
+-    face = Font:getFace("cfont", SETTING_ITEM_FONT_SIZE),
++    face = Font:getFace("NotoSerif-Regular.ttf", 17),
+     width = self.width / 2,
+   }
+ 
+@@ -45,11 +49,19 @@
+     end,
+   }
+ 
+-  self[1] = SpacedBetweenHorizontalGroup:new {
++  self.row = SpacedBetweenHorizontalGroup:new {
+     width = self.width,
+     self.label_widget,
+     self.value_widget,
+   }
++  local space = math.max(Screen:scaleBySize(6), math.floor((Screen:scaleBySize(50) - self.row:getSize().h) / 2))
++  self[1] = VerticalGroup:new {
++    align = "left",
++    VerticalSpan:new { width = space },
++    self.row,
++    VerticalSpan:new { width = space },
++    LineWidget:new { background = Blitbuffer.COLOR_LIGHT_GRAY, dimen = Geom:new { w = self.width, h = Size.line.thin } },
++  }
+ 
+   -- Make the whole row tappable, forwarding taps to the value widget.
+   self.ges_events = {
+@@ -72,6 +84,7 @@
+ --- @private
+ function SettingItem:onValueChanged(new_value)
+   -- The SpacedBetweenHorizontalGroup layout is cached, so we clear it
++  self.row:resetLayout()
+   self[1]:resetLayout()
+ 
+   UIManager:setDirty(self.show_parent, "ui")
+--- a/widgets/SettingItemValue.lua
++++ b/widgets/SettingItemValue.lua
+@@ -21,7 +21,7 @@
+ 
+ local Icons = require("Icons")
+ 
+-local SETTING_ITEM_FONT_SIZE = 18
++local SETTING_ITEM_FONT_SIZE = 16
+ 
+ --- @class DividerDefinition: { type: 'divider', title: string }
+ --- @class BooleanValueDefinition: { type: 'boolean', is_local: boolean|nil, default: boolean|nil }

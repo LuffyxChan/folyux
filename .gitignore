@@ -1,0 +1,6 @@
+# Official releases, checked against config.json; not ours to store in history.
+/downloads/
+# Build output. It can contain personal settings and the manga library.
+/dist/
+/userdata/
+__pycache__/

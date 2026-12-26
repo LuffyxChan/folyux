@@ -1,0 +1,25 @@
+--- a/LibraryView.lua
++++ b/LibraryView.lua
+@@ -32,7 +32,6 @@
+ local TrackingMenu = require("TrackingMenu")
+ local Testing = require("testing")
+ local TaskManagerView = require("TaskManagerView")
+-local UpdateChecker = require("UpdateChecker")
+ local calcLastReadText = require("utils/calcLastReadText")
+ local findEntries = require("utils/findEntries")
+ local findLastRead = require("utils/findLastRead")
+@@ -1131,14 +1130,6 @@
+           end)
+         end
+       },
+-      {
+-        text = Icons.FA_ARROW_UP .. " " .. _("Check for updates"),
+-        callback = function()
+-          UIManager:close(dialog)
+-
+-          UpdateChecker:checkForUpdates()
+-        end
+-      },
+     },
+   }
+ 

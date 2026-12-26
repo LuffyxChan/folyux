@@ -1,0 +1,29 @@
+--- a/src/readerdogear.lua
++++ b/src/readerdogear.lua
+@@ -257,7 +257,14 @@
+ 
+ function ReaderDogear:getRefreshRegion()
+     -- We can't use self.dimen because of the width/height quirks of Left/RightContainer, so use the IconWidget's...
+-    return self.icon_right.dimen:combine(self.icon_left.dimen)
++    -- Local fix: an icon has no dimen until it has been painted once, and usually
++    -- only one side has been. Indexing the missing one crashed KOReader.
++    local right = self.icon_right and self.icon_right.dimen
++    local left = self.icon_left and self.icon_left.dimen
++    if right and left then
++        return right:combine(left)
++    end
++    return right or left
+ end
+ 
+ -- @param visible boolean
+--- a/src/readerpaging.lua
++++ b/src/readerpaging.lua
+@@ -27,7 +27,7 @@
+ 
+ ReaderPaging.default_document_settings.dual_page_mode = false
+ ReaderPaging.default_document_settings.dual_page_mode_first_page_is_cover = false
+-ReaderPaging.default_document_settings.dual_page_mode_rtl = false
++ReaderPaging.default_document_settings.dual_page_mode_rtl = true
+ 
+ local ReaderPagingInitOrig = ReaderPaging.init
+ 
