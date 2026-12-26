@@ -397,6 +397,69 @@ local function curl(args) local p = io.popen("curl -s -m 20 " .. args .. " 2>&1"
 local function there(name) local f = io.open(sample(name), "rb") if not f then return end local t = f:read("*a") f:close() return t end
 local web
 local function put(name, body, to, more) return curl(string.format("-w ' %%{http_code}' -T '%s' %s '%sfile?to=%s&name=%s'", body, more or "", web, to or "books", name)) end
+-- Updates, against a stand-in for GitHub.
+local U, port, other_port
+local function hub() return sample("hub") end
+local function text(path) local f = io.open(path, "rb") if not f then return end local t = f:read("*a") f:close() return t end
+local function serve(how) local root = "https://localhost:" .. port .. "/" .. how .. "/" U.address, U.files, U.problem = root .. "latest", root, nil end
+local function asks(how) serve(how) return U.ask() end
+local function gets(how) serve("good") local found = U.ask() serve(how) found.url = U.files .. "file"
+    local result = U.fetchFile(found, sample("part"), sample("folyux-install.tar"))
+    return result, text(sample("part")) == nil and (text(sample("folyux-install.tar")) == nil) end
+local function hubStart() os.execute("python3 '" .. os.getenv("FOLYUX_TESTS") .. "/fake_github.py' '" .. hub() .. "' >/dev/null 2>&1 &") end
+local function hubStop() os.execute("pkill -f 'fake_github.py " .. hub() .. "'") end
+local function hubReady()
+    U = require("folyux_update") ok("off without a launcher", U.base == nil and U.note() == nil)
+    port, other_port = (text(hub() .. "/ports") or ""):match("^(%d+) (%d+)$") ok("stand-in is there", port)
+        ok("only GitHub", U.allowed("github.com") and U.allowed("api.github.com") and U.allowed("release-assets.githubusercontent.com") and not U.allowed("github.com.example.org")
+            and not U.allowed("evilgithubusercontent.com") and not U.allowed("example.org") and not U.allowed("localhost"))
+    U.base, U.cafile = sample(""):gsub("/$", ""), hub() .. "/ca.crt" serve("good") ok("other hosts are not asked", U.ask().problem == "address not allowed")
+    local allowed = U.allowed U.allowed = function(host) return host == "localhost" or allowed(host) end
+end
+S.update = {
+    function() atHome() hubStart() end, wait, wait, wait, wait, wait,
+    function() hubReady()
+        local found = asks("good") ok("finds a newer version", found.version == "9.10.0" and found.size == 6000000 and #found.sha256 == 64, found.problem)
+        ok("what is new", found.notes == "A test.\n\nNew\n\n• One thing\n• Two", found.notes)
+        for _, how in ipairs{ "same", "older", "odd", "early", "nofile", "nosum", "elsewhere" } do local r = asks(how) ok("nothing new: " .. how, r.version == nil and r.problem == nil, r.problem) end
+        for _, how in ipairs{ "busy", "nonsense" } do ok("trouble: " .. how, asks(how).problem ~= nil) end
+        U.cafile = "data/ca-bundle.crt" ok("an unknown certificate is refused", (asks("good").problem or ""):find("certificate"), asks("good").problem) U.cafile = hub() .. "/ca.crt"
+        U.address = "https://localhost:" .. other_port .. "/good/latest" ok("another host's certificate is refused", (U.ask().problem or ""):find("certificate"), U.ask().problem)
+        for _, how in ipairs{ "cut", "changed", "longer", "away", "plain", "round" } do local r, clean = gets(how) ok("bad file refused: " .. how, r.problem and not r.done and clean, r.problem) end
+        ok("asks as Folyux, without the device", text(hub() .. "/asked"):find("good latest Folyux/" .. require("folyux_info").version:gsub("%.", "%%.") .. "\n"))
+        serve("same") cell("menu") end,
+    function() cell("settings") end, function() cell("section_about") end, function() shot("about") fits() cell("updates") end, wait, wait, wait,
+    function() ok("newest", not U.found() and not U.state and not U.problem, U.problem) shot("newest") fits() serve("busy") cell("check") end, wait, wait, wait,
+    function() ok("says what went wrong", U.problem ~= nil) shot("problem") fits() serve("slow") cell("check") end, wait, wait, wait,
+    function() ok("offers it", U.found() and U.note() == "Update available", U.problem) shot("found") fits() cell("load") end, wait, wait, wait, wait, wait,
+    function() ok("downloads", U.state == "loading" and U.percent > 0, U.percent) ok("not under its real name yet", not text(U.package())) shot("loading") fits()
+        ok("no sleep meanwhile", require("pluginshare").pause_auto_suspend == true) cell("back") end, wait,
+    function() ok("asks before stopping", U.state == "loading" and top().ok_callback ~= nil) shot("stop") UIManager:close(top()) end, wait,
+    function() ok("keeps going", U.state == "loading") cell("cancel") end, wait,
+    function() ok("cancelled, nothing left", not U.state and not text(U.package()) and not text(require("datastorage"):getDataDir() .. "/cache/folyux-update.part") and require("pluginshare").pause_auto_suspend ~= true)
+        local found = require("folyux_prefs").get("update") local size = found.size found.size = 10 ^ 15 cell("load") found.size = size end, wait,
+    function() ok("not enough space", (U.problem or ""):find("Not enough space"), U.problem) shot("space") fits() serve("good") require("folyux_prefs").get("update").url = U.files .. "file" cell("load") end, wait, wait, wait, wait,
+    function() ok("downloaded whole", U.ready() and text(U.package()) == ("folyux"):rep(1000000), U.problem) ok("offers to close", top().cells.finish ~= nil) shot("ready") fits()
+        UIManager:broadcastEvent(Event:new("SetRotationMode", 1)) end, wait,
+    function() shot("sideways") fits() UIManager:broadcastEvent(Event:new("SetRotationMode", 0)) hubStop() end, wait,
+}
+S.update_home = {
+    function() atHome() hubStart() end, wait, wait, wait, wait, wait,
+    function() hubReady() require("folyux_prefs").set("update", asks("good")) require("folyux_updatepage").open() end, wait,
+    function() cell("load") end, wait, wait, wait, wait,
+    function() cell("close") end, wait, function() atHome() require("folyux_home").instance:refresh() end, wait,
+    function() ok("Home says it is ready", top().cells.update and U.note() == "Update ready") shot("home-ready") fits() os.remove(U.package())
+        ok("offered again without the file", U.note() == "Update available") require("folyux_prefs").set("update", nil) require("folyux_prefs").set("update_day", os.date("%Y-%m-%d")) require("folyux_home").instance:refresh()
+        ok("no note without news", not top().cells.update)
+        U.tried = nil U.daily(0) ok("only once a day", U.state == nil) end, wait, wait,
+    function() ok("did not look again today", not U.found()) require("folyux_prefs").set("update_day", "2020-01-01") require("folyux_prefs").set("update_check", false) U.daily(0) end, wait, wait,
+    function() ok("switched off: does not look", not U.found()) require("folyux_prefs").set("update_check", true) U.daily(0) end, wait, wait, wait,
+    function() ok("looks by itself and says so on Home", top().cells.update and U.note() == "Update available", U.problem) shot("home-note") fits()
+        UIManager:broadcastEvent(Event:new("SetRotationMode", 1)) end, wait,
+    function() shot("home-sideways") fits() UIManager:broadcastEvent(Event:new("SetRotationMode", 0)) end, wait,
+    function() cell("update") end, wait, wait, wait, function() ok("the note opens the page", top().name == "folyux_updatepage") cell("back") end, wait,
+    hubStop,
+}
 S.receive = {
     function() atHome() cell("menu") end, function() cell("phone") end, wait,
     function() is("folyux_receive") web = top().address ok("shows an address", web and web:match("^http://[%d.]+:%d+/%w+/$") and #web:match("(%w+)/$") == 10, web) shot("code") fits()

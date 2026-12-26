@@ -95,7 +95,7 @@ def assemble(app, downloads, target):
         "-- Written by build.py from config.json.\nreturn {\n"
         + "".join(f"    {k} = {lua_str(v)},\n" for k, v in
                   (("name", CFG["name"]), ("id", CFG["id"]), ("version", CFG["version"]),
-                   ("tagline", CFG["tagline"]), ("credits", "\n".join(credits))))
+                   ("tagline", CFG["tagline"]), ("repo", CFG["repo"]), ("credits", "\n".join(credits))))
         + "}\n", encoding="utf-8")
     (app / "NOTICE-FOLYUX.txt").write_text("\n".join(notice) + "\n", encoding="utf-8")
 

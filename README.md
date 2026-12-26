@@ -146,7 +146,11 @@ Copy your files there over USB, or use **From phone** in Folyux. It comes withou
 
 ### Update or remove
 
-To update, copy the new `folyux-install.tar` to the same place as in step 3 and open Folyux. Settings and downloads are kept.
+From 1.2.0 on, Folyux updates over Wi-Fi: go to Settings > About and updates > Check for updates, tap Update, then close Folyux and open it again. Settings and downloads are kept.
+
+Once a day, when Wi-Fi is on, Folyux also asks GitHub whether there is a new version and shows a small note on Home. It never installs anything by itself, and you can switch the daily check off on the same page.
+
+From an older version, or without Wi-Fi, copy the new `folyux-install.tar` to the same place as in step 3 and open Folyux.
 
 To remove it, delete the `folyux` folder and `FolyuxReader.sh` in `documents`. Your `Books` and `Manga` folders stay.
 

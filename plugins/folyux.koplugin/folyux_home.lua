@@ -94,6 +94,11 @@ function Home:statusBar(width)
         self.menu = require("folyux_controls").open(self.ui, true)
     end, true)
     table.insert(right, self.cells.menu)
+    local note = require("folyux_update").note()
+    if note then
+        self.cells.update = UI.tapArea("update", UI.text(note, "strong", 13), px(150), px(44), function() require("folyux_updatepage").open() end)
+        clock = HorizontalGroup:new{ align = "center", clock, UI.space(8), self.cells.update }
+    end
     return UI.between(width, clock, right)
 end
 
@@ -384,6 +389,7 @@ function Home.show(ui, tab)
     if Home.instance then Home.instance:close() end
     Home.instance = Home:new{ ui = ui, tab = tab }
     UIManager:show(Home.instance, "full")
+    require("folyux_update").daily(10)
     return Home.instance
 end
 

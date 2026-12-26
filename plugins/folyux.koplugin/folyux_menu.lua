@@ -358,6 +358,18 @@ function SECTIONS.features(self, add)
 end
 
 function SECTIONS.about(self, add)
+    local Update = require("folyux_update")
+    if Update.base then
+        local found = Update.found()
+        add{ id = "updates", text = "Check for updates", words = "new version upgrade download github",
+            note = found and "Version " .. found.version .. (Update.ready() and " is ready to install" or " is available") or "You have " .. require("folyux_info").version,
+            callback = function() require("folyux_updatepage").open(self) end }
+        add{ id = "update_check", text = "Look for updates once a day", note = "Only when Wi-Fi is on. Home then says so.", words = "automatic new version github",
+            on = onOff(Prefs.get("update_check")), callback = function()
+                Prefs.toggle("update_check")
+                self:refresh()
+            end }
+    end
     add{ id = "about", text = "About Folyux", note = "Version and credits", callback = function() Page.show(require("folyux_about"), { parent = self }) end }
 end
 

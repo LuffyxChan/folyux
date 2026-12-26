@@ -159,7 +159,12 @@ end
 -- keep the app running with nothing behind it.
 function Folyux:onCloseWidget()
     require("folyux_worker").stop()
+    require("folyux_update").stop()
     if not self.ui.document and Home.instance and Home.instance.ui == self.ui then Home.instance:close() end
+end
+
+function Folyux:onNetworkConnected()
+    if not self.ui.document then require("folyux_update").daily(5) end
 end
 
 -- Rakuyomi's reading direction was changed in the bottom menu.

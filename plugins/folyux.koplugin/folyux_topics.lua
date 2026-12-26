@@ -13,7 +13,7 @@ local Topics = {}
 Topics.TITLES = {
     book = "This book", text = "Text and page", manga = "Manga", screen = "Screen and light", taps = "Taps and gestures",
     shelf = "Library and files", notes = "Notes and dictionary", wifi = "Wi-Fi and sending", device = "Sleep, time and language",
-    extras = "Extras", about = "About",
+    extras = "Extras", about = "About and updates",
 }
 Topics.NOTES = {
     book = "Contents, bookmarks, go to a page, find text", text = "Font, size, spacing, margins, status bar",
@@ -21,7 +21,7 @@ Topics.NOTES = {
     taps = "What a tap opens, gestures, start screen", shelf = "Statistics, yearly goal, files, sorting, catalogues",
     notes = "Highlights, dictionaries, Wikipedia, translation", wifi = "Wi-Fi, from phone, cloud, progress sync",
     device = "Time before sleep, clock, language, battery", extras = "Features on or off, news, timer, plugins",
-    about = "Version, help, restart, exit",
+    about = "New versions, help, restart, exit",
 }
 -- Below "More options" on each page.
 Topics.MORE = {

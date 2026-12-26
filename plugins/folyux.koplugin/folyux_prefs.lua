@@ -13,6 +13,8 @@ local DEFAULTS = {
     library_order = "title",    -- "title", "read", "added", "author" or "series"
     -- goal: books to finish this year, not set at first
     -- streak: { days, date } brought along from another app, not set at first
+    update_check = true,        -- look on GitHub once a day for a newer version
+    -- update: the newer version that was found; update_day: when that was; update_ready: the version that was downloaded
     timing = false,             -- write start and page-turn times to a file
 }
 
