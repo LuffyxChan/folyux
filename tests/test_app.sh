@@ -26,6 +26,8 @@ start() { [ -z "$ONLY" ] || [[ " $ONLY " == *" $1 "* ]] || return
 start manga sample.cbz "$3"; start epub sample.epub ""; start pdf sample.pdf ""; start files "" "$3"
 start pairs series/ch1.cbz ""; start western western/ch1.cbz ""; start remember series/ch1.cbz "$3"
 start panels series/panels.cbz ""; start spread series/spread.cbz ""; start home "" ""; start mangapage "" ""; start receive "" ""; start reading "" ""; start library "" ""; start stats "" ""; start notes "" ""; start screens "" ""; start style "" ""; start chapters "" ""; start back "" ""; for s in home library manga settings stats phone; do start turn_$s "" ""; done; start turn_book sample.epub ""; start turn_pdf sample.pdf ""; start turn_comic series/ch1.cbz ""; start turn_chapters "" ""; start recent "" ""; start chapters_sideways "" ""; start style_file "" ""; start settings "" ""; start light "" ""; start late sample.epub ""; start speed sample.cbz ""; [ -n "$ONLY" ] || wait
+start topics_files "" ""; start topics_book sample.epub ""; start topics_pdf sample.pdf ""; start topics_comic series/ch1.cbz ""; start topics_side "" ""
+start tasks_files "" ""; start tasks_book sample.epub ""; start text_scope sample.epub ""; start text_files "" ""; start plain_menu "" ""; [ -n "$ONLY" ] || wait
 start options_files "" ""; start options_book sample.epub ""; start options_pdf sample.pdf ""; start options_comic series/ch1.cbz ""
 for t in "" _side; do for s in dialogs typing lists full plugins manga manga2; do start tour_$s$t "" ""; done
   start tour_book$t sample.epub ""; start tour_panels_book$t sample.epub ""; start tour_panels_pdf$t sample.pdf ""; start tour_panels_comic$t series/ch1.cbz ""; done; [ -n "$ONLY" ] || wait

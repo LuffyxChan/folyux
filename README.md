@@ -61,6 +61,13 @@ These come on top of what KOReader and the plugins already do.
   <img src="docs/two-pages-zoomed.png" width="48%" alt="The same drawing, zoomed in">
 </p>
 
+**Find a setting without digging.** Settings are sorted by what you want to do, with the everyday ones first and KOReader's other options one tap further. You can also just search for a word. Font, size and margins count for all your books, or for only one if you switch that on.
+
+<p align="center">
+  <img src="docs/settings.png" width="32%" alt="Settings, sorted by topic, with a search field">
+  <img src="docs/settings-text.png" width="32%" alt="Text and page, with buttons to change size, spacing and margins">
+</p>
+
 **Pick how pages pair up, send books from your phone, and keep a reading goal.**
 
 <table>
@@ -88,7 +95,6 @@ Smaller things:
 - An online library through [Rakuyomi](https://github.com/yuuki-kagura/rakuyomi), next to your own CBZ and CBR files
 - Tap the top for light, warmth, night mode, Wi-Fi and rotation. Tap the bottom for progress, contents, search and text settings
 - Highlights and notes from all books on one page, with export
-- KOReader's whole menu under Settings > All options, with search
 
 <p align="center">
   <img src="docs/books.png" width="31%" alt="Books as covers">

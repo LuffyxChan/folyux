@@ -45,7 +45,7 @@ local steps = {
     function() home().cells.menu.callback() end, function() top().cells.phone.callback() end, false, false,
     function() top().address = "http://192.168.1.20:8080/k7m2x9q4tb/" top():refresh() end, false, shot("phone"), clear(home),
     function() require("folyux_statspage").open(fm()) end, false, shot("statistics"), clear(home),
-    function() require("folyux_menu").open(fm()) end, false, shot("settings"), cell("all"), false, shot("all-options"), clear(home),
+    function() require("folyux_menu").open(fm()) end, false, shot("settings"), cell("section_text"), false, shot("settings-text"), clear(home),
     open("Books/Pride and Prejudice - Jane Austen.epub"), false, false, false, clear(reader), function() send("GotoPage", 1) end, false, bottom, false, shot("reading-bar"), clear(reader),
     open("Manga/The Night Walk 01.cbz"), false, false, false, clear(reader), function() send("SetScrollMode", false) send("SetZoomMode", "page") send("GotoPage", 1) end, false, shot("comic"),
     bottom, false, shot("manga-bar"), cell("style"), false, shot("style"), clear(reader),

@@ -160,8 +160,8 @@ return function(S, h)
         { "light", function() Device:showLightDialog() end },
     }
     local full = {}
-    for i = 1, 5 do full[#full + 1] = { "all-" .. i, function() fm().menu:onShowMenu(i) end } end
-    full[#full + 1] = { "all-sub", function() fm().menu:onShowMenu(2) local m = fm().menu.menu_container[1]
+    for i = 2, 11 do full[#full + 1] = { "all-" .. i, function() fm().menu:onShowMenu() fm().menu.menu_container[1]:switchMenuTab(i) end } end
+    full[#full + 1] = { "all-sub", function() fm().menu:onShowMenu() local m = fm().menu.menu_container[1] m:switchMenuTab(4)
         for _, item in ipairs(m.item_table) do if (item.sub_item_table or item.sub_item_table_func) and #(item.sub_item_table or item.sub_item_table_func()) > 6 then m:onMenuSelect(item) return end end end }
     full[#full + 1] = { "all-search", function() fm().menu:onMenuSearch() end }
     local function plugin(name, method, ...) local args = { ... } return function() fm()[name][method](fm()[name], unpack(args)) end end

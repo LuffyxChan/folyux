@@ -11,6 +11,7 @@ local Pairing = require("folyux_pairing")
 local Prefs = require("folyux_prefs")
 local Remember = require("folyux_remember")
 local Speed = require("folyux_speed")
+local TextScope = require("folyux_textscope")
 
 local started = false
 
@@ -25,6 +26,7 @@ function Folyux:init()
     if ui.document then
         -- Not in onDocSettingsLoad: another plugin can end that event before it gets here.
         Remember.load(ui, ui.doc_settings)
+        TextScope.load(ui, ui.doc_settings)
     else
         -- The house icon of the file browser. Holding it still offers KOReader's folder menu.
         local go_home = ui.onHome
@@ -95,6 +97,7 @@ end
 
 function Folyux:onReaderReady()
     require("folyux_highlights").attach(self.ui)
+    TextScope.start(self.ui)
     if not Pairing.isComic(self.ui) then return Speed.measure(self.ui) end
     if self.ui.paging._comic_patched then return self:attach() end
     -- The app was started with this book: Comic Reader finishes its own setup a moment later.
@@ -166,7 +169,9 @@ function Folyux:onSetRakuViewMode()
 end
 
 function Folyux:onSaveSettings()
-    if self.ui.document then Remember.save(self.ui, self.pairing) end
+    if not self.ui.document then return end
+    Remember.save(self.ui, self.pairing)
+    TextScope.save(self.ui)
 end
 
 -- The chapter's name and how far the book is read, for the home screen and the library.
@@ -182,6 +187,10 @@ function Folyux:noteBook()
 end
 
 function Folyux:onCloseDocument()
+    -- KOReader saves the settings after this, when the book is gone already.
+    local Menu = package.loaded["folyux_menu"]
+    if Menu and Menu.current then Menu.current:commit(true) end -- changes made on a page that is still open
+    TextScope.save(self.ui)
     self:saveManga()
     self:noteBook()
     Remember.save(self.ui, self.pairing)

@@ -231,15 +231,25 @@ function UI.Slider:onSlideSwipe(_, ges)
 end
 
 -- A line to tap in a list: text, a second line below it, and at the right a switch or a value.
-function UI.row(row, width, height)
+-- step(direction): a value with − and +, which are kept in cells.
+function UI.row(row, width, height, cells)
     local px = UI.px
     local right
-    if row.on ~= nil then right = UI.Switch:new{ on = row.on }
+    if row.step then
+        right = HorizontalGroup:new{ align = "center" }
+        for _, side in ipairs{ { -1, "−", "_less" }, { 0 }, { 1, "+", "_more" } } do
+            local part = side[1] == 0 and UI.center(px(66), height - 1, UI.text(row.value, "sans", 16, px(66)))
+                or UI.tapArea(row.id .. side[3], UI.text(side[2], "sans", 24), px(48), height - 1, function() row.step(side[1]) end)
+            if side[1] ~= 0 and cells then cells[row.id .. side[3]] = part end
+            table.insert(right, part)
+        end
+    elseif row.on ~= nil then right = UI.Switch:new{ on = row.on }
     else right = UI.text(row.value or "›", "sans", 15, math.floor(width * 0.45), row.value and row.value ~= "›" and UI.GRAY or nil) end
     local room = width - right:getSize().w - px(16)
-    local left = UI.column("left", UI.text(row.text, "serif", 17, room), row.note and UI.text(row.note, "sans", 12, room, UI.GRAY))
+    local name = row.face and TextWidget:new{ text = BD.auto(row.text), face = row.face, max_width = room } or UI.text(row.text, "serif", 17, room)
+    local left = UI.column("left", name, row.note and UI.text(row.note, "sans", 12, room, UI.GRAY))
     return UI.Tap:new{
-        id = row.id, callback = row.callback, hold_callback = row.hold,
+        id = row.id, callback = row.callback or function() end, hold_callback = row.hold,
         UI.column("left", UI.center(width, height - 1, UI.between(width, left, right)), UI.rule(width, 1, Blitbuffer.COLOR_LIGHT_GRAY)),
     }
 end

@@ -1,5 +1,6 @@
 --[[--
-All options: KOReader's full menu as pages in Folyux's style.
+KOReader's full menu as pages in Folyux's style, sorted by topic (see folyux_topics.lua). With
+Folyux's menus switched off, in KOReader's own order.
 
 It is KOReader's TouchMenu with other drawing, because hundreds of options call their menu back
 (updateItems, closeMenu, item_table and so on). Those keep working unchanged.
@@ -21,6 +22,8 @@ local TouchMenu = require("ui/widget/touchmenu")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local datetime = require("datetime")
+local Prefs = require("folyux_prefs")
+local Topics = require("folyux_topics")
 local UI = require("folyux_ui")
 local Screen = Device.screen
 
@@ -63,15 +66,19 @@ function AllMenu:init()
     end
     self.names, self.cells = {}, {}
     self.item_table_stack, self.page = {}, 1
-    if self.start_tab then self:switchMenuTab(math.min(self.start_tab, #self.tab_item_table)) else self:showGroups() end
+    self.topics = Prefs.get("short_menu")
+    if self.topics then self.tab_item_table = Topics.sort(self.tab_item_table) end
+    if self.start_tab and not self.topics then self:switchMenuTab(math.min(self.start_tab, #self.tab_item_table)) else self:showGroups() end
 end
 
 function AllMenu:showGroups()
-    self.cur_tab, self.item_table_stack, self.parent_id = 0, {}, nil
+    self.cur_tab, self.item_table_stack, self.parent_id, self.base = 0, {}, nil, nil
     self.item_table = {}
     for i, tab in ipairs(self.tab_item_table) do
-        local name, note = group(tab, require("apps/reader/readerui").instance)
-        self.item_table[i] = { text = name, note = note, tab = i }
+        local name, note
+        if self.topics then name, note = Topics.TITLES[tab.topic], Topics.NOTES[tab.topic]
+        else name, note = group(tab, require("apps/reader/readerui").instance) end
+        if not self.topics or #tab > 0 then table.insert(self.item_table, { text = name, note = note, tab = i }) end
     end
     self:updateItems(1)
 end
@@ -79,6 +86,7 @@ end
 function AllMenu:getTitle()
     if self.cur_tab == 0 then return "All options" end
     local depth = #self.item_table_stack
+    if depth == 0 and self.topics then return Topics.TITLES[self.tab_item_table[self.cur_tab].topic] end
     if depth == 0 then return (group(self.tab_item_table[self.cur_tab], require("apps/reader/readerui").instance)) end
     return self.names[depth] or "Options"
 end
@@ -88,6 +96,12 @@ local function textOf(item) return item.text_func and item.text_func() or item.t
 local function isEnabled(item)
     if item.enabled_func then return item.enabled_func() ~= false end
     return item.enabled ~= false
+end
+
+-- Its name, and what stands below it.
+function AllMenu:nameOf(item)
+    if item.tab or not self.topics then return textOf(item), item.note end
+    return Topics.name(item)
 end
 
 function AllMenu:row(item, width, height)
@@ -108,7 +122,7 @@ function AllMenu:row(item, width, height)
         table.insert(right, UI.text("›", "sans", 18, nil, color))
     end
     local room = width - right:getSize().w - px(14)
-    local text = textOf(item)
+    local text, note = self:nameOf(item)
     -- A font's name is shown in that font.
     local face = item.font_func and item.font_func(17) or UI.face("serif", 17)
     local left = TextWidget:new{ text = BD.auto(text), face = face, max_width = room, fgcolor = color }
@@ -120,7 +134,10 @@ function AllMenu:row(item, width, height)
             height = height - px(8), height_adjust = true, height_overflow_show_ellipsis = true,
         }
     end
-    if item.note then left = UI.column("left", left, UI.text(item.note, "sans", 12, room, UI.GRAY)) end
+    if note then left = UI.column("left", left, UI.text(note, "sans", 12, room, UI.GRAY)) end
+    local lines = self.item_table.lines
+    local line_below = item.separator
+    if lines then line_below = lines[item] end
     local line = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0, background = Blitbuffer.COLOR_WHITE, invert = self.marked == item,
         UI.center(width, height - 1, UI.between(width, left, right)),
@@ -133,7 +150,7 @@ function AllMenu:row(item, width, height)
             local help = item.help_text_func and item.help_text_func(self) or item.help_text
             if help then UI.message(help) end
         end,
-        UI.column("left", line, UI.rule(width, 1, item.separator and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY)),
+        UI.column("left", line, UI.rule(width, 1, line_below and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_LIGHT_GRAY)),
     }
 end
 
@@ -226,7 +243,7 @@ end
 function AllMenu:onMenuSelect(item, on_mark)
     self.marked = nil
     if item.tab then return self:switchMenuTab(item.tab) end
-    self.names[#self.item_table_stack + 1] = textOf(item):gsub(": .*", "")
+    self.names[#self.item_table_stack + 1] = self:nameOf(item):gsub(": .*", "")
     return TouchMenu.onMenuSelect(self, item, on_mark)
 end
 
@@ -237,6 +254,11 @@ end
 
 function AllMenu:backToUpperMenu(no_close)
     self.marked = nil
+    -- Back to where this option was opened from, not up through KOReader's pages.
+    if self.base and self.back_to and not no_close and #self.item_table_stack <= self.base then
+        self:closeMenu()
+        return self.back_to()
+    end
     if #self.item_table_stack > 0 then return TouchMenu.backToUpperMenu(self, no_close) end
     if self.cur_tab ~= 0 then return self:showGroups() end
     if no_close then return end
@@ -260,6 +282,7 @@ function AllMenu:openMenu(path, slowly)
         self:switchMenuTab(steps[1])
         for i = 2, #steps - 1 do self:onMenuSelect(self.item_table[steps[i]]) end
         if steps[2] then mark(steps[#steps]) end
+        self.base = #self.item_table_stack
         return
     end
     local at, entered = 1, true
@@ -277,6 +300,37 @@ function AllMenu:openMenu(path, slowly)
         UIManager:scheduleIn(entered and 0.3 or 1, walk)
     end
     walk()
+end
+
+-- One topic, or one of its options. False if there is nothing in it.
+function AllMenu:openTopic(topic, id)
+    for i, tab in ipairs(self.tab_item_table) do
+        if tab.topic == topic and #tab > 0 then
+            if self.not_shown then
+                self.not_shown = nil
+                UIManager:show(self.show_parent)
+            end
+            self:switchMenuTab(i)
+            for _, item in ipairs(tab) do
+                if id and item.id == id then
+                    self:onMenuSelect(item)
+                    break
+                end
+            end
+            self.base = #self.item_table_stack
+            return true
+        end
+    end
+    return false
+end
+
+-- One search for everything.
+function AllMenu:onShowMenuSearch()
+    if not self.topics then return TouchMenu.onShowMenuSearch(self) end
+    local ui = require("apps/reader/readerui").instance or require("apps/filemanager/filemanager").instance
+    self:closeMenu()
+    require("folyux_menu").find(ui, self.from_home)
+    return true
 end
 
 function AllMenu:onCloseWidget()

@@ -200,35 +200,34 @@ S.home = {
         gesture("tap", 300, Screen:getHeight() - 200) end,
     function() is("folyux_home", "tapping beside the panel closes it") cell("menu") end,
     function() cell("settings") end,
-    function() is("folyux_menu") ok("no book page without a book", top().cells.section_book == nil) shot("settings") fits() cell("section_buttons") end,
+    function() is("folyux_menu") ok("no book page without a book", top().cells.section_book == nil) shot("settings") fits() cell("section_taps") end,
     function() shot("buttons") fits() cell("start_home") end,
     function() ok("home screen can be switched off", require("folyux_prefs").get("home") == false) cell("start_home") end,
     function() ok("and on", require("folyux_prefs").get("home")) cell("back") end,
-    function() cell("section_features") end,
+    function() cell("section_extras") end, function() cell("features") end,
     function() shot("features") fits() ok("features fill more than one page", top().pages > 1) cell("next") end,
-    function() fits() cell("back") end,
+    function() fits() cell("back") end, function() ok("back to Extras", top().section == "extras") cell("back") end,
     function() cell("section_shelf") end,
     function() shot("shelf") fits() cell("back") end,
     function() cell("section_about") end, function() cell("about") end,
     function() is("folyux_about") shot("about") fits() cell("back") end, function() is("folyux_menu", "back from About") cell("back") end,
-    function() cell("all") end,
-    function() is("folyux_allmenu", "All options") ok("lists the groups by name", top()[1].item_table[1].text == "File list", top()[1].item_table[1].text) shot("all") top()[1].cells[2].callback() end,
-    function() local m = top()[1] ok("a group opens", m.cur_tab == 2 and m:getTitle() == "Device and screen", m:getTitle()) shot("all-group")
-        for page = 1, m.page_num do m.page = page m:updateItems()
-            for _, row in ipairs(m.item_group) do if not asked.name and row.item and (row.item.text or ""):find("Language") then asked.name = row.item.text row.callback() return end end end end,
+    function() cell("section_device") end, function() cell("more") end,
+    function() local m = top()[1] is("folyux_allmenu", "More options") ok("KOReader's options of this topic", m.topics and m:getTitle() == "Sleep, time and language", m:getTitle()) shot("more")
+            for _, row in ipairs(m.item_group) do if row.item and row.item.id == "language" then asked.name = require("folyux_topics").name(row.item):gsub(": .*", "") row.callback() return end end end,
     function() local m = top()[1] ok("an option leads on, with its name as the title", #m.item_table_stack == 1 and m:getTitle() == asked.name, m:getTitle())
         ok("a long page has more pages", m.page_num > 1, m.page_num) m.page = 1 m:updateItems() m.cells.next.callback() ok("the arrow turns it", m.page == 2, m.page)
-        m:onSwipe(nil, { direction = "east" }) ok("swiping goes back a page", m.page == 1, m.page) shot("all-pages") m.cells.back.callback()
-        ok("back to the group", #m.item_table_stack == 0 and m.cur_tab == 2) m.cells.back.callback() ok("back to the groups", m.cur_tab == 0) m.cells.back.callback() end,
-    function() is("folyux_menu", "and back to Settings") ok("its first page", top().section == "root") end,
+        m:onSwipe(nil, { direction = "east" }) ok("swiping goes back a page", m.page == 1, m.page) shot("more-pages") m.cells.back.callback()
+        ok("back to the topic", #m.item_table_stack == 0 and m.cur_tab > 0) m.cells.back.callback() end,
+    function() ok("back to its page", top().name == "folyux_menu" and top().section == "device") cell("back") end,
+    function() is("folyux_menu", "and to Settings") ok("its first page", top().section == "root") end,
     function() cell("find") end,
     function() top():setInputText("flash") top().buttons[1][2].callback() end,
-    function() ok("search finds settings", top().cells.flash ~= nil and top().cells.night == nil) shot("search-settings") cell("back") end,
+    function() ok("search finds settings", top().cells.flash ~= nil and top().cells.start_home == nil) shot("search-settings") cell("back") end,
     function() cell("find") end,
     function() top():setInputText("flash keyb") top().buttons[1][2].callback() end,
     function() local c = top().cells.option_1 ok("the search finds KOReader's options too", c ~= nil) shot("search-all") if c then c.callback() end end,
-    function() local m = top()[1] is("folyux_allmenu", "a found option opens in All options") ok("marked", m.marked and (m.marked.text or m.marked.text_func()):lower():find("flash keyb", 1, true)) shot("found") m.cells.back.callback() m.cells.back.callback() end,
-    function() for _ = 1, 4 do if top().name == "folyux_allmenu" then top()[1].cells.back.callback() end end end,
+    function() local m = top()[1] is("folyux_allmenu", "a found option opens") ok("marked", m.marked and (m.marked.text or m.marked.text_func()):lower():find("flash keyb", 1, true)) shot("found") m.cells.back.callback() end,
+    function() ok("back to what was found", top().search == "flash keyb") cell("back") end,
     function() ok("and goes back", top().section == "root" and top().cells.section_screen ~= nil) cell("close") end,
     function() is("folyux_home", "back on the home screen") end,
 }
@@ -241,10 +240,10 @@ S.reading = {
     function() is("folyux_quickbar") shot("bar-book") fits() ok("no next chapter in a book", top().cells.next == nil) cell("contents") end,
     function() ok("contents", top() ~= reader()) shot("contents") dismiss() tapTop() end,
     function() is("folyux_controls", "controls in a book") shot("controls-book") cell("settings") end,
-    function() is("folyux_menu", "settings in a book") ok("start with the book", top().section == "book") shot("menu-book") fits() cell("text") end,
+    function() is("folyux_menu", "settings in a book") ok("start with the book", top().section == "book") shot("menu-book") fits() cell("back") end,
+    function() cell("section_text") end, function() shot("menu-text") fits() cell("text") end,
     function() ok("text settings", top() ~= reader() and top().name ~= "folyux_menu") shot("text") reader().config:onCloseConfigMenu() tapTop() end,
-    function() cell("settings") end, function() cell("back") end,
-    function() cell("all") end,
+    function() cell("settings") end, function() cell("more") end,
     function() ok("full menu", top() ~= reader() and top().name ~= "folyux_menu") shot("all") reader().menu:onCloseReaderMenu() tapBottom() end,
     function() cell("home") end, wait, wait,
     function() is("folyux_home", "Home leaves the book") local first = top():recent(5)[1]
@@ -327,7 +326,7 @@ S.notes = {
     function() ok("holding offers more", top().buttons and #top().buttons >= 3) shot("note-menu") top().buttons[#top().buttons][1].callback() end,
     function() ok("deleted", marks() == 2 and #top().shown == 2, marks()) cell("close") end, function() tapBottom() end,
     function() cell("home") end, wait, wait,
-    function() cell("menu") end, function() cell("settings") end, function() cell("section_shelf") end, function() cell("notes") end, wait,
+    function() cell("menu") end, function() cell("settings") end, function() cell("section_notes") end, function() cell("notes") end, wait,
     function() is("folyux_highlights", "notes of all books") ok("from the closed book", #top().shown == 2, #top().shown) shot("all-notes") fits() cell("item1") end, wait, wait,
     function() ok("opens the book there", reader() ~= nil and page() == 5, reader() and page()) end,
 }
@@ -809,9 +808,10 @@ S.settings = {
     function() cell("back") end, function() cell("section_screen") end,
     function() shot("screen") fits() cell("flash") end,
     function() pick(2)() end,
-    function() ok("flash rate", UIManager:getRefreshRate() == 3, UIManager:getRefreshRate()) cell("status") end,
+    function() ok("flash rate", UIManager:getRefreshRate() == 3, UIManager:getRefreshRate()) cell("back") end,
+    function() cell("section_text") end, function() ok("no text sizes in a comic", top().cells.size == nil) cell("status") end,
     function() asked.bar = reader().view.footer_visible cell("status") end,
-    function() ok("status bar on and off", asked.bar ~= reader().view.footer_visible) cell("night") end,
+    function() ok("status bar on and off", asked.bar ~= reader().view.footer_visible) cell("back") end, function() cell("section_screen") end, function() cell("night") end,
     function() ok("night mode", G_reader_settings:isTrue("night_mode")) shot("night") cell("night") end,
     function() ok("night mode off", not G_reader_settings:isTrue("night_mode")) cell("close") end,
     function() ok("the cross leads back to the page", top() == reader()) tapTop() end,
@@ -900,20 +900,25 @@ S.exit_chapters = leaving({ S.turn_chapters[1], wait, S.turn_chapters[3], wait, 
 S.exit_receive = leaving({ function() atHome() cell("menu") end, function() cell("phone") end, wait }, function() UIManager:broadcastEvent(Event:new("Exit")) end)
 S.exit_files = leaving({ function() atHome() cell("menu") end, function() cell("settings") end, function() cell("section_shelf") end,
     function() cell("folders") end, tapTop }, tapExit)
-S.exit_settings = leaving({ function() atHome() cell("menu") end, function() cell("settings") end, function() cell("section_features") end },
+S.exit_settings = leaving({ function() atHome() cell("menu") end, function() cell("settings") end, function() cell("section_extras") end },
     function() UIManager:broadcastEvent(Event:new("Exit")) end)
 S.exit_library = leaving({ function() atHome() cell("tab_library") end, function() cell("menu") end }, tapExit)
 S.exit_full_menu = leaving({ function() atHome() cell("menu") end, function() cell("settings") end,
-    function() cell("all") end,
+    function() cell("section_screen") end, function() cell("more") end,
     function() is("folyux_home", "the full menu lies over the home screen") end },
     function() UIManager:broadcastEvent(Event:new("Exit")) end)
-S.exit_full_menu[4] = function() ok("full menu", top().name ~= "folyux_home" and top().name ~= "folyux_menu") end
+S.exit_full_menu[5] = function() ok("full menu", top().name ~= "folyux_home" and top().name ~= "folyux_menu") end
 S.exit_book = leaving({ opens("sample.epub"), wait, wait, function() dismiss() tapTop() end }, tapExit)
 S.exit_comic = leaving({ opens("series/ch1.cbz"), wait, wait, function() dismiss() send("SetRotationMode", 1) end, tapTop }, tapExit)
 S.exit_after_book = leaving({ opens("sample.epub"), wait, wait, function() dismiss() tapBottom() end, function() cell("home") end, wait, wait,
     function() is("folyux_home") cell("menu") end }, tapExit)
 S.exit_restart = leaving({ function() atHome() cell("menu") end }, function() UIManager:broadcastEvent(Event:new("Restart")) end)
 
+dofile(os.getenv("FOLYUX_TESTS") .. "/settings.lua")(S, { ok = ok, shot = shot, top = top, reader = reader, dismiss = dismiss, is = is, fits = fits, cell = cell, atHome = atHome })
+if scenario:match("^topics_") then
+    G_reader_settings:saveSetting("folyux_light", false)
+    G_reader_settings:saveSetting("plugins_disabled", {})
+end
 if scenario:match("^options_") or scenario:match("^tour_") then
     dofile(os.getenv("FOLYUX_TESTS") .. "/tour.lua")(S, { ok = ok, shot = shot, top = top, reader = reader, dismiss = dismiss, picture = picture, selectText = selectText, scenario = scenario })
     -- With every feature loaded, not only those in use.
