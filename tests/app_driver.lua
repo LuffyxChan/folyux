@@ -401,7 +401,7 @@ local function put(name, body, to, more) return curl(string.format("-w ' %%{http
 local U, port, other_port
 local function hub() return sample("hub") end
 local function text(path) local f = io.open(path, "rb") if not f then return end local t = f:read("*a") f:close() return t end
-local function serve(how) local root = "https://localhost:" .. port .. "/" .. how .. "/" U.address, U.files, U.problem = root .. "latest", root, nil end
+local function serve(how) local root = "https://localhost:" .. port .. "/" .. how .. "/" U.address, U.list, U.files, U.problem = root .. "latest", root .. "list", root, nil end
 local function asks(how) serve(how) return U.ask() end
 local function gets(how) serve("good") local found = U.ask() serve(how) found.url = U.files .. "file"
     local result = U.fetchFile(found, sample("part"), sample("folyux-install.tar"))
@@ -426,9 +426,25 @@ S.update = {
         U.cafile = "data/ca-bundle.crt" ok("an unknown certificate is refused", (asks("good").problem or ""):find("certificate"), asks("good").problem) U.cafile = hub() .. "/ca.crt"
         U.address = "https://localhost:" .. other_port .. "/good/latest" ok("another host's certificate is refused", (U.ask().problem or ""):find("certificate"), U.ask().problem)
         for _, how in ipairs{ "cut", "changed", "longer", "away", "plain", "round" } do local r, clean = gets(how) ok("bad file refused: " .. how, r.problem and not r.done and clean, r.problem) end
-        ok("asks as Folyux, without the device", text(hub() .. "/asked"):find("good latest Folyux/" .. require("folyux_info").version:gsub("%.", "%%.") .. "\n"))
+        ok("asks as Folyux, without the device", text(hub() .. "/asked"):find("good latest Folyux/" .. require("folyux_info").version .. "\n", 1, true))
+        local P, info = require("folyux_prefs"), require("folyux_info")
+        ok("test versions are off at first", P.get("test_versions") == false and asks("tests").version == "9.10.0" and not U.newer("9.10.0-test1"))
+        P.set("update", { version = "9.10.0-test1" }) ok("a test version is not offered", U.found() == nil and U.note() == nil)
+        U.setTests(true) ok("switched on: what was found is forgotten", P.get("update") == nil)
+        found = asks("tests") ok("offers the newest test version", found.version == "9.10.0-test10" and found.sha256, found.problem or found.version)
+        ok("the finished version comes after its tests", asks("final").version == "9.10.0") ok("older is nothing new", asks("older").version == nil and asks("older").problem == nil)
+        for _, how in ipairs{ "busy", "nonsense" } do ok("trouble with tests: " .. how, asks(how).problem ~= nil) end
+        local mine = info.version info.version = "9.10.0-test2"
+        ok("order of versions", U.newer("9.10.0") and U.newer("9.10.0-test3") and U.newer("9.10.0-test10") and not U.newer("9.10.0-test2") and not U.newer("9.10.0-test1") and not U.newer("9.9.0"))
+        P.set("test_versions", false) ok("from a test version to the finished one with the switch off", U.newer("9.10.0") and not U.newer("9.10.0-test3")) P.set("test_versions", true)
+        info.version = mine
+        found = asks("tests") P.set("update", found) P.set("update_ready", found.version)
+        local f = io.open(U.package(), "wb") f:write(("folyux"):rep(1000000)) f:close() ok("a test version is ready", U.ready())
+        U.setTests(false) ok("switched off: it will not be installed", not text(U.package()) and not U.found() and P.get("test_versions") == false)
         serve("same") cell("menu") end,
-    function() cell("settings") end, function() cell("section_about") end, function() shot("about") fits() cell("updates") end, wait, wait, wait,
+    function() cell("settings") end, function() cell("section_about") end, function() shot("about") fits() cell("test_versions") end, wait,
+    function() ok("the switch turns on", require("folyux_prefs").get("test_versions") == true) shot("about-tests") fits() cell("test_versions") end, wait,
+    function() ok("and off", require("folyux_prefs").get("test_versions") == false) cell("updates") end, wait, wait, wait,
     function() ok("newest", not U.found() and not U.state and not U.problem, U.problem) shot("newest") fits() serve("busy") cell("check") end, wait, wait, wait,
     function() ok("says what went wrong", U.problem ~= nil) shot("problem") fits() serve("slow") cell("check") end, wait, wait, wait,
     function() ok("offers it", U.found() and U.note() == "Update available", U.problem) shot("found") fits() cell("load") end, wait, wait, wait, wait, wait,

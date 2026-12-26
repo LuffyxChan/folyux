@@ -14,6 +14,7 @@ local Prefs = require("folyux_prefs")
 local Update = {
     base = Device:isKindle() and "/mnt/us" or nil, -- the launcher's folder. Elsewhere there is no launcher, so no updates.
     address = "https://api.github.com/repos/" .. info.repo .. "/releases/latest",
+    list = "https://api.github.com/repos/" .. info.repo .. "/releases?per_page=10", -- with the test versions
     files = "https://github.com/" .. info.repo .. "/releases/download/",
     cafile = "data/ca-bundle.crt",
     state = nil,   -- "checking" or "loading"
@@ -25,14 +26,19 @@ function Update.allowed(host)
     return host == "api.github.com" or host == "github.com" or host:match("^[%w-]+%.githubusercontent%.com$") ~= nil
 end
 
+-- 1.3.0-test2 comes after 1.3.0-test1 and before 1.3.0.
 local function numbers(version)
-    local a, b, c = tostring(version):match("^v?(%d+)%.(%d+)%.(%d+)$")
-    if a then return tonumber(a) * 1e6 + tonumber(b) * 1e3 + tonumber(c) end
+    local a, b, c, rest = tostring(version):match("^v?(%d+)%.(%d+)%.(%d+)(.*)$")
+    if not a then return end
+    local whole = tonumber(a) * 1e6 + tonumber(b) * 1e3 + tonumber(c)
+    if rest == "" then return whole end
+    local test = rest:match("^%-test(%d%d?)$")
+    if test then return whole - 1 + (tonumber(test) + 1) / 1000, true end
 end
 
 function Update.newer(version)
-    local new = numbers(version)
-    return new ~= nil and new > numbers(info.version)
+    local new, test = numbers(version)
+    return new ~= nil and new > numbers(info.version) and (not test or Prefs.get("test_versions"))
 end
 
 -- The newer version that was found, or nil.
@@ -49,6 +55,16 @@ local function part() return require("datastorage"):getDataDir() .. "/cache/foly
 function Update.ready()
     local found = Update.found()
     return found ~= nil and Prefs.get("update_ready") == found.version and lfs.attributes(Update.package(), "size") == found.size
+end
+
+-- Test versions are only offered where they were asked for. What was found before does not count any more.
+function Update.setTests(on)
+    Update.stop()
+    if not on and Update.ready() then os.remove(Update.package()) end -- it could be a test version
+    Prefs.set("test_versions", on)
+    Prefs.set("update", nil)
+    Prefs.set("update_day", nil)
+    Update.problem, Update.tried = nil, nil
 end
 
 -- For the home screen.
@@ -115,10 +131,27 @@ function Update.notes(text)
     return require("util").fixUtf8(text:sub(1, 1500), "")
 end
 
--- Asks for the latest release. Returns {} when there is nothing newer.
+-- What the app needs to know of a release, or nil when it is not newer or its file is not there yet.
+local function usable(release, tests)
+    if type(release) ~= "table" or type(release.assets) ~= "table" or release.draft == true then return end
+    if release.prerelease == true and not tests or not Update.newer(release.tag_name) then return end
+    for _, asset in ipairs(release.assets) do
+        local sum = type(asset.digest) == "string" and asset.digest:match("^sha256:(%x+)$")
+        if asset.name == info.id .. "-install.tar" and asset.state == "uploaded" and sum and #sum == 64 and type(asset.size) == "number"
+            and type(asset.browser_download_url) == "string" and asset.browser_download_url:sub(1, #Update.files) == Update.files then
+            return {
+                version = release.tag_name:gsub("^v", ""), url = asset.browser_download_url, size = asset.size, sha256 = sum:lower(),
+                notes = Update.notes(type(release.body) == "string" and release.body or ""),
+            }
+        end
+    end
+end
+
+-- Asks for the latest release, or for the newest of all when test versions are wanted. Returns {} when there is nothing newer.
 function Update.ask()
+    local tests = Prefs.get("test_versions")
     local parts, length
-    local ok, why = fetch(Update.address, function()
+    local ok, why = fetch(tests and Update.list or Update.address, function()
         parts, length = {}, 0
         return function(chunk)
             if chunk then
@@ -131,19 +164,15 @@ function Update.ask()
     end)
     if not ok then return { problem = why } end
     local understood, release = pcall(require("json").decode, table.concat(parts))
-    if not understood or type(release) ~= "table" or type(release.assets) ~= "table" then return { problem = "answer not understood" } end
-    if release.draft == true or release.prerelease == true or not Update.newer(release.tag_name) then return {} end
-    for _, asset in ipairs(release.assets) do
-        local sum = type(asset.digest) == "string" and asset.digest:match("^sha256:(%x+)$")
-        if asset.name == info.id .. "-install.tar" and asset.state == "uploaded" and sum and #sum == 64 and type(asset.size) == "number"
-            and type(asset.browser_download_url) == "string" and asset.browser_download_url:sub(1, #Update.files) == Update.files then
-            return {
-                version = release.tag_name:gsub("^v", ""), url = asset.browser_download_url, size = asset.size, sha256 = sum:lower(),
-                notes = Update.notes(type(release.body) == "string" and release.body or ""),
-            }
-        end
+    if not understood or type(release) ~= "table" or not tests and type(release.assets) ~= "table" or tests and release.message then
+        return { problem = "answer not understood" }
     end
-    return {} -- published, but its file is not there yet
+    local best
+    for _, one in ipairs(tests and release or { release }) do
+        local found = usable(one, tests)
+        if found and (not best or numbers(found.version) > numbers(best.version)) then best = found end
+    end
+    return best or {}
 end
 
 -- Downloads to a separate file. It only gets its real name when it is whole and right.

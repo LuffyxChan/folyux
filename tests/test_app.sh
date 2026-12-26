@@ -21,7 +21,7 @@ one() {
 }
 (cd "$A" && ./luajit "$H/test_spreads.lua" plugins/folyux.koplugin) >"$O/grouping.txt"
 start() { [ -z "$ONLY" ] || [[ " $ONLY " == *" $1 "* ]] || return
-  while [ "$(jobs -rp | wc -l)" -ge 32 ]; do wait -n; done  # more at once would slow each other down
+  while [ "$(jobs -rp | wc -l)" -ge "${FOLYUX_JOBS:-32}" ]; do wait -n; done  # more at once would slow each other down
   one "$@" & }  # ONLY="pairs files" runs just those
 start manga sample.cbz "$3"; start epub sample.epub ""; start pdf sample.pdf ""; start files "" "$3"
 start pairs series/ch1.cbz ""; start western western/ch1.cbz ""; start remember series/ch1.cbz "$3"

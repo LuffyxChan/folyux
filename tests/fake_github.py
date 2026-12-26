@@ -25,7 +25,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         how, what = self.path.strip("/").split("/")[:2]
         with open(D / "asked", "a") as f: f.write(how + " " + what + " " + self.headers["User-Agent"] + "\n")
         root = "https://localhost:%d/" % self.server.server_port
-        if what == "latest":
+        if what in ("latest", "list"):
             if how == "busy": return self.answer(403, b"{}")
             if how == "nonsense": return self.answer(200, b"<html>")
             version = {"same": "1.2.0", "older": "1.1.9", "odd": "9.9"}.get(how, "9.10.0")
@@ -35,6 +35,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if how == "huge": asset["size"] = 10 ** 15
             body = "A test.\r\n\r\n**New**\r\n\r\n- One [thing](https://example.org)\r\n- `Two`\r\n\r\n**Update**\r\n\r\nCopy the file."
             release = {"tag_name": "v" + version, "draft": False, "prerelease": how == "early", "body": body, "assets": [] if how == "nofile" else [asset]}
+            if what == "list":
+                if how == "tests": names = ["9.10.0-test2", "9.10.0-test10", "9.9.0", "9.10.0-test1", "9.11.0-beta"]
+                elif how == "final": names = ["9.10.0-test2", "9.10.0"]
+                else: names = [version]
+                release = [dict(release, tag_name="v" + n, prerelease="-" in n) for n in names]
             return self.answer(200, json.dumps(release).encode())
         if what == "file":
             if how == "away": return self.answer(302, b"moved", Location="https://example.org/x")

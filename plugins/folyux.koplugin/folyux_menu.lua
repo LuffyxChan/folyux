@@ -369,6 +369,11 @@ function SECTIONS.about(self, add)
                 Prefs.toggle("update_check")
                 self:refresh()
             end }
+        add{ id = "test_versions", text = "Test versions", note = "Offers new versions early. They can have mistakes.", words = "beta pre-release early try github",
+            on = onOff(Prefs.get("test_versions")), callback = function()
+                Update.setTests(not Prefs.get("test_versions"))
+                self:refresh()
+            end }
     end
     add{ id = "about", text = "About Folyux", note = "Version and credits", callback = function() Page.show(require("folyux_about"), { parent = self }) end }
 end
