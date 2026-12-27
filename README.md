@@ -17,6 +17,23 @@
 
 It installs next to KOReader and doesn't change it. This is an unofficial build, not made or supported by the KOReader team, so please don't send them bugs you find here.
 
+## New in 1.3.0
+
+- **Read next.** Hold a book and put it on your list. The list gets its own row on Home. You can also put a book on hold without marking it finished.
+- **Reading goals and streaks.** Set minutes per day, see your longest streak, and find out when you'll finish the book at your pace. Tap a day in the calendar to see what you read.
+- **A small dictionary card.** It opens next to the word and is only as big as it needs to be. "More" opens KOReader's full window.
+- **Your own highlight labels.** Name them however you like, then filter your notes by label. Off until you switch it on in Settings > Notes and dictionary.
+- **PIN lock.** Asked for when Folyux starts and after sleep. Off until you set one in Settings > Sleep, time and language. It keeps curious people out, but not someone who connects a cable.
+- **Small updates.** From 1.2.2 on, an update usually downloads less than 1 MB, not all of Folyux again.
+
+<p align="center">
+  <img src="docs/read-next.png" width="31%" alt="Home with a row of books to read next">
+  <img src="docs/dictionary.png" width="31%" alt="A small card with the meaning of a word">
+  <img src="docs/labels.png" width="31%" alt="Highlights with labels">
+</p>
+
+What changed in earlier versions is on the [releases page](../../releases).
+
 ## Speed
 
 Folyux 1.0.0 against KOReader v2026.07.1 with the same three plugins, on a Paperwhite 12th generation:
@@ -74,12 +91,12 @@ These come on top of what KOReader and the plugins already do.
   <tr>
     <td width="33%"><img src="docs/style.png" alt="Choosing a reading style"></td>
     <td width="33%"><img src="docs/phone.png" alt="Page with a QR code for sending files from a phone"></td>
-    <td width="33%"><img src="docs/statistics.png" alt="Reading time, streak, goal and calendar"></td>
+    <td width="33%"><img src="docs/statistics.png" alt="Reading time, streak, daily goal and yearly goal"></td>
   </tr>
   <tr>
     <td>Single page, two pages from odd or even numbers, or a long strip. Odd or even is remembered for each series.</td>
     <td>Scan the code and send books or manga over your home Wi-Fi. No cable or app needed.</td>
-    <td>Time read today, days in a row and a yearly goal, next to a calendar. You can bring your streak along from another app.</td>
+    <td>Time read today, days in a row, and goals for the day and the year. The calendar shows what you read on each day. You can bring your streak along from another app.</td>
   </tr>
 </table>
 
@@ -91,10 +108,10 @@ Smaller things:
 
 ## Also in there
 
-- Books as covers or a list, with filters, search, and grouping by author or series
+- Books as covers or a list, with filters, search, a Read next list, and grouping by author or series
 - An online library through [Rakuyomi](https://github.com/yuuki-kagura/rakuyomi), next to your own CBZ and CBR files
 - Tap the top for light, warmth, night mode, Wi-Fi and rotation. Tap the bottom for progress, contents, search and text settings
-- Highlights and notes from all books on one page, with export
+- Highlights and notes from all books on one page, with your own labels and export
 
 <p align="center">
   <img src="docs/books.png" width="31%" alt="Books as covers">
@@ -102,7 +119,7 @@ Smaller things:
   <img src="docs/manga-bar.png" width="31%" alt="Reading bar in a manga">
 </p>
 
-The books in the pictures are public-domain titles with drawn covers. The manga are made up. The QR code is only an example, so scanning it won't open anything.
+The books in the pictures are public-domain titles with drawn covers, and the dictionary entry is from Webster's of 1913. The manga are made up. The QR code is only an example, so scanning it won't open anything.
 
 ## What you need
 
@@ -152,7 +169,9 @@ Once a day, when Wi-Fi is on, Folyux also asks GitHub whether there is a new ver
 
 From an older version, or without Wi-Fi, copy the new `folyux-install.tar` to the same place as in step 3 and open Folyux.
 
-To remove it, delete the `folyux` folder and `FolyuxReader.sh` in `documents`. Your `Books` and `Manga` folders stay.
+If you forget your PIN, connect the Kindle to a computer and make an empty file named `folyux-forgot-pin` next to the `documents` folder. The PIN is removed the next time Folyux starts or wakes up.
+
+To remove Folyux, delete the `folyux` folder and `FolyuxReader.sh` in `documents`. Your `Books` and `Manga` folders stay.
 
 ## Credits
 

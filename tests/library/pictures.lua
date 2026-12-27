@@ -7,6 +7,7 @@ local Device = require("device")
 local Screen = Device.screen
 Device.hasKeyboard = function() return false end -- a Kindle has none, so lists show no letters
 G_reader_settings:saveSetting("color_rendering", false)
+Device:getPowerDevice().getCapacity = function() return 80 end
 local out, comic = os.getenv("PICTURES_OUT"), os.getenv("COMIC")
 local files = os.getenv("KO_HOME") .. "/files/"
 local function fm() return require("apps/filemanager/filemanager").instance end
@@ -37,16 +38,48 @@ local function manga()
     Backend.getMangasInLibrary = function() return { type = "SUCCESS", body = list } end
     Backend.cleanup = function() end
 end
+-- Where some words stand in the open book.
+local function found(words)
+    local hit = reader().document:findText(words, 0, 0, true, 1, false, 1)
+    return hit and hit[1]
+end
+local function lookup() -- the meaning is from Webster's dictionary of 1913, which is in the public domain
+    local at = found("fortune")
+    local boxes = reader().document:getScreenBoxesFromPositions(at.start, at["end"], true)
+    reader().view.highlight.temp[reader():getCurrentPage()] = boxes
+    reader().dictionary.highlight = reader().highlight
+    reader().dictionary:showDict("fortune", { { dict = "Webster's 1913", word = "fortune", definition =
+        "For\u{2032}tune, n.\n\n1. That which befalls or is to befall one; lot in life; fate; destiny.\n2. Wealth; large possessions; large estate; riches; as, a gentleman of fortune." } }, boxes)
+end
+local function labelled()
+    local Labels = require("folyux_labels")
+    require("folyux_prefs").set("highlight_labels", true)
+    for words, label in pairs{ ["single man in possession of a good fortune"] = "Funny", ["truth universally acknowledged"] = "Famous lines", ["rightful property"] = "Ask the book club" } do
+        local at = found(words)
+        if at then
+            reader().highlight.selected_text = { text = words, pos0 = at.start, pos1 = at["end"], sboxes = {} }
+            reader().annotation.annotations[reader().highlight:saveHighlight()].folyux_label = Labels.add(label)
+        else print("STEP not found: " .. words) end
+    end
+    reader().highlight:clear()
+    require("folyux_highlights").open(reader())
+end
+local function queue()
+    for _, book in ipairs(require("folyux_index").load()) do
+        for _, title in ipairs{ "Kokoro", "Alice", "Hound", "Moby" } do if book.file:find(title, 1, true) then require("folyux_next").toggle(book.file) end end
+    end
+    require("folyux_prefs").set("home_shelf", "next") home():refresh()
+end
 local steps = {
     clear(home), function() manga() require("folyux_index").update() end, false, false, false, shot("home"),
-    function() home().cells.tab_library.callback() end, false, false, false, shot("books"),
+    function() home().cells.tab_library.callback() end, false, false, false, shot("books"), function() home().cells.tab_home.callback() end, false, queue, false, false, shot("read-next"),
     function() home().cells.tab_manga.callback() end, false, false, false, shot("manga"),
     function() home().cells.tab_home.callback() end, false, function() touch("tap", Screen:getWidth() / 2, 20) if top() == home() then home().cells.menu.callback() end end, shot("controls"), clear(home),
     function() home().cells.menu.callback() end, function() top().cells.phone.callback() end, false, false,
     function() top().address = "http://192.168.1.20:8080/k7m2x9q4tb/" top():refresh() end, false, shot("phone"), clear(home),
-    function() require("folyux_statspage").open(fm()) end, false, shot("statistics"), clear(home),
+    function() require("folyux_statspage").open(fm()) end, false, shot("statistics"), cell("view_calendar"), false, shot("calendar"), clear(home),
     function() require("folyux_menu").open(fm()) end, false, shot("settings"), cell("section_text"), false, shot("settings-text"), clear(home),
-    open("Books/Pride and Prejudice - Jane Austen.epub"), false, false, false, clear(reader), function() send("GotoPage", 1) end, false, bottom, false, shot("reading-bar"), clear(reader),
+    open("Books/Pride and Prejudice - Jane Austen.epub"), false, false, false, clear(reader), function() send("GotoPage", 1) end, false, bottom, false, shot("reading-bar"), clear(reader), lookup, false, shot("dictionary"), clear(reader), labelled, false, shot("labels"), clear(reader),
     open("Manga/The Night Walk 01.cbz"), false, false, false, clear(reader), function() send("SetScrollMode", false) send("SetZoomMode", "page") send("GotoPage", 1) end, false, shot("comic"),
     bottom, false, shot("manga-bar"), cell("style"), false, shot("style"), clear(reader),
     function() send("GotoPage", 4) end, false, false, shot("panel-page"), function() gesture("hold", 0.28, 0.28) end, false, false,

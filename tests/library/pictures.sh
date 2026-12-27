@@ -7,7 +7,7 @@ cp "$H/covers.lua" "$O/draw/patches/2-covers.lua"; cp "$H/comic.lua" "$O/draw2/p
 (cd "$A" && KO_HOME=$O/draw COVERS_LIST=$H/books.txt COVERS_OUT=$O/covers timeout 40 ./luajit reader.lua "$O/draw" >"$O/covers.log" 2>&1) &
 (cd "$A" && KO_HOME=$O/draw2 COMIC_OUT=$O/covers/comic timeout 40 ./luajit reader.lua "$O/draw2" >"$O/comic.log" 2>&1) & wait
 python3 "$H/make_library.py" "$D" "$O/covers"
-printf 'return {\n["folyux"] = { ["goal"] = 24 },\n}\n' >"$D/settings.reader.lua"
+printf 'return {\n["folyux"] = { ["goal"] = 4, ["daily_goal"] = 20 },\n}\n' >"$D/settings.reader.lua"
 (cd "$A" && KO_HOME=$D PICTURES_OUT=$O COMIC=$O/covers/comic XDG_DOCUMENTS_DIR=$D/files timeout 75 ./luajit reader.lua "$D/files" >"$O/pictures.log" 2>&1)
 [ -f "$O/finished" ] && echo "pictures in $O" || echo "did not finish"
 grep -hE 'STEP|attempt to' "$O"/*.log | cut -c1-240 | head
