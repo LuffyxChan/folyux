@@ -47,7 +47,10 @@ function Folyux:init()
         if G_reader_settings:hasNot("full_refresh_count") then UIManager:setRefreshRate(10, 10) end
         G_reader_settings:makeTrue("folyux_flash_set")
     end
-    if not started then Later.idle() end
+    if not started then
+        if Prefs.get("pin") then require("folyux_lock").start() end
+        Later.idle()
+    end
     started = true
 end
 
@@ -97,6 +100,9 @@ end
 
 function Folyux:onReaderReady()
     require("folyux_highlights").attach(self.ui)
+    -- A book leaves "Read next" when it is opened.
+    local queued = G_reader_settings:readSetting("folyux_next")
+    if queued and queued[1] then require("folyux_next").remove(self.ui.document.file) end
     TextScope.start(self.ui)
     if not Pairing.isComic(self.ui) then return Speed.measure(self.ui) end
     if self.ui.paging._comic_patched then return self:attach() end
@@ -141,6 +147,15 @@ function Folyux:saveManga()
         end
     end
     G_reader_settings:saveSetting("folyux_recent_manga", recent)
+end
+
+-- Where the system shows its own sleep screen, KOReader's is not used and the PIN page is put in place here.
+function Folyux:onSuspend()
+    if Prefs.get("pin") then require("folyux_lock").show() end
+end
+
+function Folyux:onResume()
+    if Prefs.get("pin") then require("folyux_lock").forgotten() end
 end
 
 -- KOReader mostly tells only its own window that the screen turns, so this passes it on to our pages.

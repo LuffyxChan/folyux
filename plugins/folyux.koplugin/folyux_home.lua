@@ -67,7 +67,7 @@ function Home:recent(count)
             local book = books[item.file] or { file = item.file }
             local info = require("ui/widget/booklist").getBookInfo(item.file) or {}
             list[#list + 1] = {
-                time = item.time, file = item.file, title = Index.title(book), author = Index.author(book),
+                time = item.time, file = item.file, title = Index.title(book), author = Index.author(book), series = Index.series(book),
                 percent = info.percent_finished, pages = info.pages, finished = info.status == "complete",
             }
         end
@@ -145,18 +145,25 @@ function Home:current(entry, width, height)
     local go = function() opened(self, entry) end
     self.cells.continue = UI.button("continue", entry.finished and "Open" or "Continue", math.min(text_w, px(200)), go)
     self.cells.current = UI.Tap:new{ id = "current", callback = go, cover }
-    return HorizontalGroup:new{
-        align = "center",
-        self.cells.current, UI.space(24),
-        UI.column("left",
-            UI.lines(entry.title, "bold", 25, text_w, 4),
-            entry.author and UI.gap(6), entry.author and UI.text(entry.author, "italic", 17, text_w),
-            chapter and UI.gap(18), chapter and UI.lines(chapter, "serif", 15, text_w, 2),
-            entry.percent and UI.gap(12), entry.percent and UI.Progress:new{ width = text_w, part = entry.finished and 1 or entry.percent },
-            progress and UI.gap(8), progress and UI.text(progress, "sans", 14, text_w),
-            UI.gap(22), self.cells.continue
-        ),
-    }
+    local series_gap, series = entry.series and UI.gap(4), entry.series and UI.text(entry.series, "serif", 15, text_w, UI.GRAY)
+    local text = UI.column("left",
+        UI.lines(entry.title, "bold", 25, text_w, 4),
+        entry.author and UI.gap(6), entry.author and UI.text(entry.author, "italic", 17, text_w),
+        series_gap, series,
+        chapter and UI.gap(18), chapter and UI.lines(chapter, "serif", 15, text_w, 2),
+        entry.percent and UI.gap(12), entry.percent and UI.Progress:new{ width = text_w, part = entry.finished and 1 or entry.percent },
+        progress and UI.gap(8), progress and UI.text(progress, "sans", 14, text_w),
+        UI.gap(22), self.cells.continue
+    )
+    -- Sideways there may be no room for the series.
+    if series and text:getSize().h > height then
+        for i = #text, 1, -1 do
+            if text[i] == series or text[i] == series_gap then table.remove(text, i) end
+        end
+        text:resetLayout()
+        series:free()
+    end
+    return HorizontalGroup:new{ align = "center", self.cells.current, UI.space(24), text }
 end
 
 -- Today, the streak and the yearly goal.
@@ -190,15 +197,33 @@ function Home:setGoal()
     self.dialog = Stats.askGoal(function() self:refresh() end)
 end
 
-function Home:shelf(entries, width, height)
+-- A row of covers: what was read lately, or the books of "Read next" (queued) when there are any.
+function Home:shelf(entries, queued, width, height)
     local px = UI.px
     local gap, heading_h, text_h = px(16), px(40), px(56)
+    local which = #queued > 0 and (Prefs.get("home_shelf") == "next" or #entries == 0) and "next" or "recent"
+    if which == "next" then
+        entries = {}
+        for i, book in ipairs(queued) do
+            entries[i] = { file = book.file, title = Index.title(book), author = Index.author(book), note = Library.note(book), book = book }
+        end
+    end
     self.cells.see_all = UI.Tap:new{ id = "see_all", callback = function()
-        Prefs.set("library_order", "read")
-        self.library.author, self.library.series, self.library.text, self.library.state, self.library.page = nil, nil, nil, "all", 1
+        if which == "recent" then Prefs.set("library_order", "read") end
+        self.library.author, self.library.series, self.library.text, self.library.page = nil, nil, nil, 1
+        self.library.state = which == "next" and "next" or "all"
         self:open("library")
     end, UI.text("See all ›", "sans", 14) }
-    local heading = UI.center(width, heading_h, UI.between(width, UI.text("Recent", "bold", 18), self.cells.see_all))
+    local title
+    if #queued == 0 then
+        title = UI.text("Recent", "bold", 18)
+    else
+        title = UI.words({ { "recent", "Recent" }, { "next", "Read next" } }, which, function(value)
+            Prefs.set("home_shelf", value)
+            self:refresh()
+        end, self.cells, "shelf_")
+    end
+    local heading = UI.center(width, heading_h, UI.between(width, title, self.cells.see_all))
     local columns = math.max(3, math.min(4, math.floor((width + gap) / px(120))))
     local cover_w = math.floor(math.min((width - (columns - 1) * gap) / columns, (height - heading_h - text_h) * 2 / 3))
     local cover_h = math.floor(cover_w * 1.5)
@@ -208,14 +233,15 @@ function Home:shelf(entries, width, height)
         if not entry then break end
         local note = entry.finished and "Finished" or entry.note or entry.percent and percent(entry.percent) or "New"
         local cell = UI.Tap:new{
-            id = "recent" .. i,
+            id = which .. i,
             callback = function() opened(self, entry) end,
+            hold_callback = entry.book and function() self.library:options(entry.book) end,
             VerticalGroup:new{
                 align = "left", UI.cover(entry, cover_w, cover_h, self.wanted), UI.gap(5),
                 UI.text(entry.title, "serif", 13, cover_w), UI.text(note, "sans", 12, cover_w, UI.GRAY),
             },
         }
-        self.cells["recent" .. i] = cell
+        self.cells[which .. i] = cell
         if i > 1 then table.insert(row, HorizontalSpan:new{ width = gap }) end
         table.insert(row, cell)
     end
@@ -232,6 +258,8 @@ end
 function Home:homePage(width, height)
     local px, list = UI.px, self:recent(8)
     local entry = table.remove(list, 1)
+    local queued = Index.nextBooks()
+    local has_shelf = #list > 0 or #queued > 0
     local strip
     if width > height then -- sideways: two halves
         local half = math.floor((width - px(40)) / 2)
@@ -241,11 +269,11 @@ function Home:homePage(width, height)
             align = "top",
             UI.center(half, height, left), UI.space(40),
             UI.center(half, height, UI.column("left", strip, UI.gap(14),
-                #list > 0 and self:shelf(list, half, height - strip:getSize().h - px(34)))),
+                has_shelf and self:shelf(list, queued, half, height - strip:getSize().h - px(34)))),
         }
     end
     strip = self:strip(width)
-    local shelf = #list > 0 and self:shelf(list, width, height)
+    local shelf = has_shelf and self:shelf(list, queued, width, height)
     local top_h = height - strip:getSize().h - (shelf and shelf:getSize().h + px(22) or 0)
     local top = entry and self:current(entry, width, math.min(top_h - px(24), px(420))) or self:welcome(width, math.min(top_h, px(420)))
     return UI.column("left", UI.center(width, shelf and top_h or math.min(top_h, px(470)), top), strip, shelf and UI.gap(12), shelf)
@@ -311,7 +339,11 @@ function Home:content()
     else
         for i, entry in ipairs(self:recent(8)) do
             if i > 5 then break end
-            parts[i] = table.concat({ entry.title, entry.author or "", entry.percent or "", tostring(entry.finished) }, "|")
+            parts[i] = table.concat({ entry.title, entry.author or "", i == 1 and entry.series or "", entry.percent or "", tostring(entry.finished) }, "|")
+        end
+        parts[#parts + 1] = Prefs.get("home_shelf")
+        for _, book in ipairs(Index.nextBooks()) do
+            parts[#parts + 1] = table.concat({ book.file, Index.title(book), Library.note(book) }, "|")
         end
         parts[#parts + 1] = Index.finishedIn(os.date("*t").year)
     end

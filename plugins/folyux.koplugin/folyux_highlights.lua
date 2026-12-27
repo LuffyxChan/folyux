@@ -10,6 +10,7 @@ local lfs = require("libs/libkoreader-lfs")
 local util = require("util")
 local Index = require("folyux_index")
 local Page = require("folyux_page")
+local Prefs = require("folyux_prefs")
 local UI = require("folyux_ui")
 
 local Highlights = Page:extend{ name = "folyux_highlights", ui = nil, kind = "all" }
@@ -18,6 +19,11 @@ local KINDS = { { "all", "All" }, { "highlight", "Highlights" }, { "note", "Note
 
 local function kindOf(item)
     return not item.drawer and "bookmark" or item.note and item.note ~= "" and "note" or "highlight"
+end
+
+-- Of a highlight, when labels are switched on. nil for a deleted one.
+local function labelName(item)
+    if item.folyux_label and Prefs.get("highlight_labels") then return require("folyux_labels").name(item.folyux_label) end
 end
 
 -- Of the open book: the live list, so that changes show at once.
@@ -77,8 +83,9 @@ function Highlights:items()
     for _, entry in ipairs(self.ui.document and ofOpenBook(self.ui) or self.found or {}) do
         local item = entry.item
         local match = self.kind == "all" or self.kind == kindOf(item)
+        if match and self.label then match = item.folyux_label == self.label end
         if match and self.search then
-            local text = util.stringLower((item.text or "") .. " " .. (item.note or "") .. " " .. entry.book)
+            local text = util.stringLower((item.text or "") .. " " .. (item.note or "") .. " " .. entry.book .. " " .. (labelName(item) or ""))
             match = text:find(util.stringLower(self.search), 1, true) ~= nil
         end
         if match then list[#list + 1] = entry end
@@ -87,8 +94,9 @@ function Highlights:items()
 end
 
 local function whereOf(entry, with_book)
-    local item, parts = entry.item, {}
-    if with_book then parts[1] = entry.book end
+    local item = entry.item
+    local parts = { labelName(item) }
+    if with_book then parts[#parts + 1] = entry.book end
     if item.chapter and item.chapter ~= "" then parts[#parts + 1] = item.chapter end
     local page = item.pageref or item.pageno or type(item.page) == "number" and item.page
     if page then parts[#parts + 1] = "page " .. page end
@@ -125,17 +133,44 @@ function Highlights:tools()
     }
 end
 
+-- "Label ▾" at the right of the kinds, once there are labels of one's own.
+function Highlights:filter(words, width)
+    local Labels = Prefs.get("highlight_labels") and require("folyux_labels")
+    local name = Labels and self.label and Labels.name(self.label)
+    if not name then self.label = nil end -- deleted or switched off meanwhile
+    if not Labels or #Labels.list() == 0 then return words end
+    local px = UI.px
+    local text = UI.text((name or "Label") .. " ▾", name and "strong" or "sans", 14, width - words:getSize().w, not name and UI.GRAY or nil)
+    local area = UI.Tap:new{
+        callback = function() self:chooseLabel() end,
+        UI.column("right", UI.gap(9), text, UI.gap(3),
+            UI.rule(text:getSize().w, px(2), name and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE), UI.gap(6)),
+    }
+    self.cells.label = area
+    return UI.between(width, words, area)
+end
+
+function Highlights:chooseLabel()
+    local choices = { { false, "All labels" } }
+    for _, label in ipairs(require("folyux_labels").list()) do choices[#choices + 1] = { label.id, label.name } end
+    self.dialog = UI.choose("Show the highlights with", choices, self.label or false, function(id)
+        self.label, self.page = id or nil, 1
+        self:refresh()
+    end)
+end
+
 function Highlights:build(width, height)
     local words = UI.words(KINDS, self.kind, function(value)
         self.kind, self.page = value, 1
         self:refresh()
     end, self.cells, "kind_")
+    words = self:filter(words, width)
     local items = self:items()
     self.shown = items
     local rest = height - words:getSize().h - UI.px(6)
     local body
     if #items == 0 then
-        local text = self.busy and "Looking through your books…" or (self.search or self.kind ~= "all") and "Nothing found."
+        local text = self.busy and "Looking through your books…" or (self.search or self.label or self.kind ~= "all") and "Nothing found."
             or "Nothing highlighted yet.\n\nHold a word in a book and slide to select text."
         body = UI.center(width, math.floor(rest * 0.8), UI.lines(text, "serif", 18, math.floor(width * 0.8), 6, "center"))
     else
@@ -180,6 +215,9 @@ function Highlights:options(entry)
                 self.ui.bookmark:setBookmarkNote(entry.index, not entry.item.note, nil, function() self:refresh() end)
             end)
         end
+        if entry.item.drawer and Prefs.get("highlight_labels") then
+            buttons[#buttons + 1] = row("Label", function() self:relabel(entry.item) end)
+        end
         buttons[#buttons + 1] = row("Delete", function()
             if entry.item.drawer then self.ui.highlight:deleteHighlight(entry.index) else self.ui.bookmark:removeItemByIndex(entry.index) end
             self:refresh()
@@ -188,6 +226,19 @@ function Highlights:options(entry)
     dialog = ButtonDialog:new{ title = util.trim((entry.item.text or "Bookmark"):sub(1, 120)), title_align = "center", buttons = buttons }
     self.dialog = dialog
     UIManager:show(dialog)
+end
+
+function Highlights:relabel(item)
+    local Labels = require("folyux_labels")
+    Labels.pick{
+        current = Labels.name(item.folyux_label) and item.folyux_label or 0,
+        show = function(dialog) self.dialog = dialog end,
+        done = function(id)
+            item.folyux_label = id
+            self.ui:handleEvent(Event:new("AnnotationsModified", { item })) -- KOReader notes when it was changed
+            self:refresh()
+        end,
+    }
 end
 
 -- One text file for each book, in a folder that is easy to find from a computer.
@@ -256,6 +307,47 @@ function Highlights.open(ui)
     return Page.show(Highlights, { ui = ui, title = ui.document and "Notes" or "All notes", opened = not ui.document and Highlights.collect or nil })
 end
 
+-- Next to the text, unless another place was chosen in KOReader's menu.
+local function beside(module, dialog)
+    local key = "highlight_dialog_position"
+    local chosen = G_reader_settings:has(key)
+    if not chosen then G_reader_settings:saveSetting(key, "gesture") end
+    local where, down = module:_getDialogAnchor(dialog)
+    if not chosen then G_reader_settings:delSetting(key) end
+    return where, down
+end
+
+-- With labels switched on, the label is asked for first. Then it is saved as always.
+local function highlightWithLabel(module, width)
+    UIManager:close(module.highlight_dialog)
+    require("folyux_labels").pick{
+        width = width,
+        anchor = function(dialog) return beside(module, dialog) end,
+        show = function(dialog) module.highlight_dialog = dialog end,
+        cancel = function() if module.hold_pos then module:clear() end end,
+        done = function(id)
+            module:showHighlightPrompt(id and function(index) module.ui.annotation.annotations[index].folyux_label = id end)
+        end,
+    }
+end
+
+-- Extending a highlight makes a new one out of the selection: the label goes with it.
+local function keepLabel(module)
+    local extend, save = module.extendSelection, module.saveHighlight
+    module.extendSelection = function(self)
+        local old = self.ui.annotation.annotations[self.highlight_idx]
+        local label = old and old.folyux_label
+        extend(self)
+        if self.selected_text then self.selected_text.folyux_label = label end
+    end
+    module.saveHighlight = function(self, ...)
+        local label = self.selected_text and self.selected_text.folyux_label
+        local index = save(self, ...)
+        if index and label then self.ui.annotation.annotations[index].folyux_label = label end
+        return index
+    end
+end
+
 --[[--
 The short menu for selected text: highlight, note, dictionary, search, and KOReader's menu for the rest.
 ]]
@@ -263,15 +355,19 @@ function Highlights.attach(ui)
     local module = ui.highlight
     if not module or module.folyux_short then return end
     module.folyux_short = true
-    local Prefs = require("folyux_prefs")
+    keepLabel(module)
     local full = module.onShowHighlightMenu
     module.onShowHighlightMenu = function(self, index)
         if index or not Prefs.get("simple_highlight") or not self.selected_text then return full(self, index) end
         local function button(text, action) return { text = text, callback = action } end
+        local width = math.floor(math.min(Device.screen:getWidth() * 0.94, UI.px(560)))
         self.highlight_dialog = ButtonDialog:new{
-            width = math.floor(math.min(Device.screen:getWidth() * 0.94, UI.px(560))),
+            width = width,
             buttons = { {
-                button("Highlight", function() self:showHighlightPrompt() end),
+                button("Highlight", function()
+                    if Prefs.get("highlight_labels") then return highlightWithLabel(self, width) end
+                    self:showHighlightPrompt()
+                end),
                 button("Note", function() self:addNote() end),
                 button("Dictionary", function()
                     self:lookupDict()
@@ -283,15 +379,7 @@ function Highlights.attach(ui)
                     full(self)
                 end),
             } },
-            anchor = function()
-                -- Next to the text, unless another place was chosen in KOReader's menu.
-                local key = "highlight_dialog_position"
-                local chosen = G_reader_settings:has(key)
-                if not chosen then G_reader_settings:saveSetting(key, "gesture") end
-                local where, down = self:_getDialogAnchor(self.highlight_dialog)
-                if not chosen then G_reader_settings:delSetting(key) end
-                return where, down
-            end,
+            anchor = function() return beside(self, self.highlight_dialog) end,
             tap_close_callback = function() if self.hold_pos then self:clear() end end,
         }
         UIManager:show(self.highlight_dialog, "[ui]")

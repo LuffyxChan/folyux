@@ -172,7 +172,28 @@ end
 
 function Index.state(book)
     if book.status == "complete" then return "finished" end
+    if book.status == "abandoned" then return "hold" end -- KOReader's name for "On hold"
     return book.status and "reading" or "unread"
+end
+
+-- "Name #2", or nil without a series.
+function Index.series(book)
+    local series = book.series
+    if series and book.series_index then series = series .. " #" .. tostring(book.series_index):gsub("%.0$", "") end
+    return series
+end
+
+-- The books on "Read next", in the order they were added. Its file is only loaded when something is on it.
+function Index.nextBooks()
+    local out, saved = {}, G_reader_settings:readSetting("folyux_next")
+    if not (saved and saved[1]) then return out end
+    local known = {}
+    for _, book in ipairs(Index.load()) do known[book.file] = book end
+    for _, file in ipairs(require("folyux_next").list()) do
+        local book = known[file]
+        if book and not Index.isManga(book) then out[#out + 1] = book end
+    end
+    return out
 end
 
 local function key(text) return (util.stringLower(text):gsub("^the ", ""):gsub("^an? ", "")) end
@@ -183,15 +204,16 @@ local ORDERS = {
     added = function(b) return -b.time end,
 }
 
--- options: state, order, text, author, series
+-- options: state, order, text, author, series. The state "next" keeps the order of that list.
 function Index.list(options)
     local out, last = {}, {}
     for _, item in ipairs(require("readhistory").hist) do last[item.file] = last[item.file] or item.time end
     local text = options.text and util.stringLower(options.text)
-    for _, book in ipairs(Index.load()) do
+    local queued = options.state == "next"
+    for _, book in ipairs(queued and Index.nextBooks() or Index.load()) do
         local hay = text and util.stringLower(Index.title(book) .. "\n" .. (book.authors or "") .. "\n" .. (book.series or ""))
         if not Index.isManga(book)
-                and (not options.state or options.state == "all" or Index.state(book) == options.state)
+                and (queued or not options.state or options.state == "all" or Index.state(book) == options.state)
                 and (not options.author or (Index.author(book) or "Unknown author") == options.author)
                 and (not options.series or book.series == options.series)
                 and (not text or hay:find(text, 1, true)) then
@@ -199,6 +221,7 @@ function Index.list(options)
             out[#out + 1] = book
         end
     end
+    if queued then return out end
     local by = ORDERS[options.order] or ORDERS.title
     if options.series then by = function(b) return b.series_index or 9999 end end
     local keys = {}
@@ -243,10 +266,11 @@ function Index.groups(field, options)
     return groups
 end
 
-function Index.finishedIn(year)
-    local n = 0
+-- when: a year, or a month as "2026-12".
+function Index.finishedIn(when)
+    local n, prefix = 0, tostring(when)
     for _, book in ipairs(Index.load()) do
-        if book.finished and book.finished:sub(1, 4) == tostring(year) and not Index.isManga(book) then n = n + 1 end
+        if book.finished and book.finished:sub(1, #prefix) == prefix and not Index.isManga(book) then n = n + 1 end
     end
     return n
 end

@@ -286,13 +286,80 @@ local function has_time_left()
     look(widget)
     return found
 end
+local function said(text) -- whether the page on top says this somewhere
+    local function look(w) if type(w) ~= "table" then return end if type(w.text) == "string" and w.text:find(text, 1, true) then return true end for _, c in ipairs(w) do if look(c) then return true end end end
+    return look(top()) and true or false
+end
+local function statsDb(run)
+    local conn = require("lua-ljsqlite3/init").open(require("datastorage"):getSettingsDir() .. "/statistics.sqlite3")
+    run(conn, function(book, ago) local d = os.date("*t") conn:exec(string.format("INSERT INTO page_stat_data VALUES (%d, %d, %d, 60, 320)", book, ago, os.time{ year = d.year, month = d.month, day = d.day - ago, hour = 12 })) end)
+    conn:close()
+end
+local function cheers()
+    local Stats = require("folyux_stats")
+    local function cheer(want, over, note)
+        local n = { today = 0, yesterday = 0, streak = 0, best = 0, week = 0, before = 0 }
+        for k, v in pairs(over) do n[k] = v end
+        ok(note, Stats.cheer(n) == want, Stats.cheer(n))
+    end
+    cheer("Your longest streak yet: 11 days.", { today = 60, streak = 11, best = 11, daily_goal = 1 }, "cheers a new best streak first")
+    cheer("Daily goal reached.", { today = 1200, streak = 2, best = 9, daily_goal = 20 }, "cheers the daily goal")
+    cheer("8 more minutes and today's goal is done.", { today = 720, daily_goal = 20 }, "says what is missing")
+    cheer("1 more minute and today's goal is done.", { today = 1170, daily_goal = 20 }, "one minute missing")
+    cheer("2 more days and you match your longest streak.", { today = 60, streak = 7, best = 9 }, "close to the best streak")
+    cheer("1 more day and you match your longest streak.", { today = 60, streak = 8, best = 9 }, "one day short")
+    cheer(nil, { today = 60, streak = 2, best = 4 }, "a short best streak is not held up")
+    cheer(nil, { today = 60, streak = 5, best = 9 }, "nor one far away")
+    cheer("Read a little today to keep your 6 days.", { streak = 6, best = 9 }, "asks to keep the streak")
+    cheer("24 min more than the week before.", { week = 3040, before = 1600 }, "more than the week before")
+    cheer(nil, { week = 2100, before = 1600 }, "a little more is not said")
+    cheer(nil, { week = 100, before = 3000 }, "less is never said")
+    cheer(nil, { week = 3000 }, "nothing to compare with")
+    cheer("More than yesterday already.", { today = 120, yesterday = 60 }, "more than yesterday")
+    cheer(nil, {}, "no line when nothing fits")
+    local function done(left) return Stats.doneBy(left, 100) end
+    ok("done today", done(60) == "At your pace, done today.", done(60))
+    ok("done tomorrow", done(150) == "At your pace, done tomorrow.", done(150))
+    local d = os.date("*t")
+    local later = "At your pace, done around " .. Stats.date(os.time{ year = d.year, month = d.month, day = d.day + 10, hour = 12 }) .. "."
+    ok("done on a date", done(1000) == later, done(1000))
+    ok("no estimate over a year away", done(40000) == nil) ok("nor without a pace", Stats.doneBy(100) == nil)
+end
+local function dayCell() return "day" .. os.date("*t").day end
 S.stats = {
     function() atHome() end, wait, wait,
     function() cell("today") end,
-    function() is("folyux_stats") shot("stats") fits() cell("month_before") end,
+    function() is("folyux_stats") shot("stats") fits() ok("opens on Now", top().view == "now")
+        ok("cheers the streak", said("Your longest streak yet: 6 days.")) ok("shows the best streak", said("best 6")) ok("and yesterday", said("yesterday 22 min"))
+        ok("says when the book will be done", said("At your pace, done")) ok("totals the week", said("2 h 32 min"))
+        local Stats = require("folyux_stats") local d = Stats.dashboard()
+        ok("totals", d.today == 38 * 66 and d.yesterday == 20 * 66 and d.week == 138 * 66 and d.before == 0 and d.year_seconds >= d.today and d.finished == 3, d.week)
+        ok("pace over two weeks", d.pace == 138 * 66 / 14, d.pace)
+        cheers()
+        statsDb(function(_, read) for ago = 20, 29 do read(2, ago) end end)
+        d = Stats.dashboard() ok("best streak across a gap", d.best == 10 and d.streak == 6, d.best .. " " .. d.streak)
+        statsDb(function(conn) conn:exec("DELETE FROM page_stat_data WHERE id_book = 2") end)
+        require("folyux_prefs").set("goal", 20) top():refresh() end,
+    function() ok("yearly pace", os.date("*t").yday < 15 or said("3 of 20  ·  on pace for")) shot("yearly-goal") fits()
+        require("folyux_prefs").set("goal", nil) end, function() cell("daily_goal") end,
+    function() ok("asks for the daily goal", top().title_text == "Minutes to read each day" and top().value == 20, top().value) shot("daily-goal-ask")
+        top().callback({ value = 20 }) UIManager:close(top()) end,
+    function() ok("daily goal is kept", require("folyux_prefs").get("daily_goal") == 20 and said("20 min a day")) shot("daily-goal") fits() cell("view_calendar") end,
+    function() local now = os.date("*t") shot("calendar") fits()
+        ok("pages and books of the month", said((38 + 20 * math.min(5, now.day - 1)) .. " pages"))
+        local Index = require("folyux_index") local n = 0 for m = 1, 12 do n = n + Index.finishedIn(string.format("%d-%02d", now.year, m)) end
+        ok("months add up to the year", n == Index.finishedIn(now.year), n)
+        if now.day > 7 then ok("a day without reading does nothing", top().cells["day" .. (now.day - 7)] == nil) end
+        cell(dayCell()) end,
+    function() local text = top().text or ""
+        ok("a tapped day lists its books", text:find(require("folyux_stats").date(os.time()), 1, true) and text:find("Pride and Prejudice, 42 min", 1, true), text)
+        shot("day") UIManager:close(top()) end,
+    function() cell("month_before") end,
     function() ok("month before", top().month == 1) shot("month-before") fits() cell("month_after") end,
     function() ok("and back", top().month == 0) UIManager:broadcastEvent(Event:new("SetRotationMode", 1)) end, wait,
-    function() ok("sideways", sideways() and top().dimen.w == Screen:getWidth()) shot("sideways") fits() UIManager:broadcastEvent(Event:new("SetRotationMode", 0)) end, wait,
+    function() ok("sideways", sideways() and top().dimen.w == Screen:getWidth()) shot("calendar-sideways") fits() cell(dayCell()) end,
+    function() ok("sideways the day is listed beside", top().name == "folyux_stats" and said("Pride and Prejudice") and said("42 min")) shot("day-sideways") fits() cell("view_now") end,
+    function() shot("sideways") fits() UIManager:broadcastEvent(Event:new("SetRotationMode", 0)) end, wait,
     function() local days, sum = require("folyux_stats").days(6), 0 for _, s in pairs(days) do sum = sum + s end
         ok("days add up", days[os.date("%Y-%m-%d")] == 38 * 66 and sum > 38 * 66, sum) cell("streak") end,
     function() local Stats, Prefs = require("folyux_stats"), require("folyux_prefs")
@@ -304,10 +371,24 @@ S.stats = {
         ok("counts on from the day before", from(1, 50) == 51, from(1, 50)) ok("and from some days ago", from(4, 50) == 54, from(4, 50))
         ok("a gap ends it", from(real + 1, 50) == real, from(real + 1, 50)) ok("no gap at its edge", from(real, 50) == real + 50, from(real, 50))
         ok("a date to come is left out", from(-2, 50) == real, from(-2, 50)) ok("a small number takes nothing away", from(0, 2) == real, from(0, 2))
+        Prefs.set("streak", nil)
+        local conn = require("lua-ljsqlite3/init").open(require("datastorage"):getSettingsDir() .. "/statistics.sqlite3")
+        local d = os.date("*t")
+        local function read(ago) conn:exec(string.format("INSERT INTO page_stat_data VALUES (2, %d, %d, 60, 320)", ago, os.time{ year = d.year, month = d.month, day = d.day - ago, hour = 12 })) end
+        for ago = real, 299 do read(ago) end ok("a long streak is counted whole", Stats.short().counted == 300, Stats.short().counted)
+        for ago = 301, 320 do read(ago) end ok("and ends at the first gap", Stats.short().counted == 300, Stats.short().counted)
+        conn:exec("DELETE FROM page_stat_data WHERE id_book = 2") conn:close() ok("notices that something changed", Stats.short().counted == real, Stats.short().counted)
         from(0, 200) end, function() cell("streak") end,
     function() ok("starts with the number that was set", top().value == 200, top().value) ok("can be taken back", top().extra_text ~= nil) top().extra_callback() UIManager:close(top())
-        ok("only days read here again", require("folyux_stats").short().streak == asked.real) end, function() cell("details") end,
-    function() ok("details", top().name ~= "folyux_stats") shot("details") UIManager:close(top()) cell("back") end,
+        ok("only days read here again", require("folyux_stats").short().streak == asked.real) end, function() cell("view_calendar") end, function() cell("details") end,
+    function() ok("details", top().name ~= "folyux_stats") shot("details") UIManager:close(top()) cell("view_now") end,
+    function() cell("daily_goal") end,
+    function() top().extra_callback() UIManager:close(top()) end,
+    function() ok("daily goal can be taken away", require("folyux_prefs").get("daily_goal") == nil and said("set a daily goal"))
+        statsDb(function(conn) conn:exec(string.format("DELETE FROM page_stat_data WHERE start_time < %d", os.time() - 86400 * 2 + 3600 * 12)) end)
+        top():refresh() end,
+    function() local d = require("folyux_stats").dashboard()
+        ok("no estimate from too few days", d.pace == nil and not said("At your pace"), d.pace) shot("few-days") fits() cell("back") end,
     function() is("folyux_home", "back to the home screen") end,
 }
 -- Select text by holding a word, as with a finger.
@@ -341,6 +422,216 @@ S.notes = {
     function() cell("menu") end, function() cell("settings") end, function() cell("section_notes") end, function() cell("notes") end, wait,
     function() is("folyux_highlights", "notes of all books") ok("from the closed book", #top().shown == 2, #top().shown) shot("all-notes") fits() cell("item1") end, wait, wait,
     function() ok("opens the book there", reader() ~= nil and page() == 5, reader() and page()) end,
+}
+-- Highlight labels: the person's own words.
+do
+    local function L() return require("folyux_labels") end
+    local function items() return reader().annotation.annotations end
+    local function onPage(n) for i, item in ipairs(items()) do if item.pageno == n then return item, i end end end
+    local function label(n) local item = onPage(n) return item and L().name(item.folyux_label) end
+    local function input() for i = #UIManager._window_stack, 1, -1 do local w = UIManager._window_stack[i].widget if w.getInputText then return w end end end
+    local function typeIn(text, button)
+        local d = input()
+        ok("asks for text", d ~= nil)
+        if not d then return end
+        d:setInputText(text)
+        for _, row in ipairs(d.buttons) do for _, b in ipairs(row) do if b.text == (button or "Save") then return b.callback() end end end
+    end
+    local function press(text) -- a button of the dialog on top
+        for _, row in ipairs(top().buttons or {}) do for _, b in ipairs(row) do
+            if (b.text or ""):gsub("^●  ", "") == text then return b.callback() end
+        end end
+        ok("button " .. text, false, top().name)
+    end
+    local function offers(text) for _, row in ipairs(top().buttons or {}) do for _, b in ipairs(row) do if b.text == text then return true end end end return false end
+    local function shows_text(w, want, seen)
+        if type(w) ~= "table" then return false end
+        seen = seen or {}
+        if seen[w] then return false end
+        seen[w] = true
+        if type(w.text) == "string" and w.text:find(want, 1, true) then return true end
+        for _, c in ipairs(w) do if shows_text(c, want, seen) then return true end end
+        return false
+    end
+    local function onScreen(note)
+        local d = top().movable and top().movable.dimen
+        ok(note, d and d.x >= 0 and d.y >= 0 and d.x + d.w <= Screen:getWidth() and d.y + d.h <= Screen:getHeight(), d and (d.x .. " " .. d.y .. " " .. d.w .. " " .. d.h))
+    end
+    local function highlight() selectText() end
+    local function exported()
+        local f = io.open(require("folyux_index").base() .. "/Notes/" .. reader().doc_props.display_title .. ".md")
+        local t = f and f:read("*a") or ""
+        if f then f:close() end
+        return t
+    end
+    local function notes() require("folyux_highlights").open(reader()) end
+    local function settings(section) require("folyux_menu").open(reader(), nil, section) end
+    local function closePages() for _ = 1, 6 do if top() ~= reader() and top().name ~= "folyux_home" then UIManager:close(top()) end end end
+    local length
+    S.labels = {
+        function() atHome() top():read(sample("sample.epub")) end, wait, wait,
+        function() dismiss() send("GotoPage", 2) end,
+        highlight,
+        function() answer(1) end,
+        function() ok("off: highlighted at once", marks() == 1 and top() == reader(), marks()) ok("off: no label kept", onPage(2).folyux_label == nil)
+            ok("off: nothing more is loaded", package.loaded.folyux_labels == nil) settings("notes") end,
+        function() ok("off: no row for labels", top().cells.labels == nil) cell("highlight_labels") end,
+        function() ok("switched on", require("folyux_prefs").get("highlight_labels") == true and L().on()) shot("settings") fits() cell("labels") end,
+        function() ok("no preset labels", #L().list() == 0 and top().cells.label_new ~= nil) shot("no-labels") fits() closePages() send("GotoPage", 3) end,
+        highlight,
+        function() answer(1) end,
+        function() ok("with none yet: only no label or a new one", top().buttons and #top().buttons == 2 and offers("No label") and offers("New label…") and marks() == 1)
+            shot("first") onScreen("first: on the screen") press("New label…") end,
+        function() shot("new-label") typeIn("  ") end,
+        function() ok("an empty name is refused", input() ~= nil and #L().list() == 0 and marks() == 1) typeIn("Ideas") end,
+        function() ok("first label written and used", marks() == 2 and label(3) == "Ideas" and top() == reader(), label(3))
+            ok("selection is gone", reader().highlight.selected_text == nil) send("GotoPage", 4) end,
+        highlight,
+        function() answer(1) end,
+        function() ok("the label is offered", offers("Ideas")) shot("choose") press("Ideas") end,
+        function() ok("second highlight with it", marks() == 3 and label(4) == "Ideas", label(4)) send("GotoPage", 5) end,
+        highlight,
+        function() answer(1) end,
+        function() gesture("tap", 10, Screen:getHeight() - 10) end,
+        function() ok("tapping outside saves nothing", top() == reader() and marks() == 3 and reader().highlight.selected_text == nil, marks()) end,
+        highlight,
+        function() answer(1) end,
+        function() press("New label…") end,
+        function() typeIn("x", "Cancel") end,
+        function() ok("cancel saves nothing", marks() == 3 and reader().highlight.selected_text == nil and #L().list() == 1, marks())
+            G_reader_settings:saveSetting("highlight_prompt", "color") end,
+        highlight,
+        function() answer(1) end,
+        function() press("No label") end,
+        function() ok("KOReader still asks for the color", top() ~= reader() and marks() == 3) shot("color") top().buttons[1][1].callback() end, wait,
+        function() closePages() G_reader_settings:delSetting("highlight_prompt") end,
+        function() ok("saved without a label", marks() == 4 and onPage(5) and onPage(5).folyux_label == nil, marks())
+            ok("same name, other capitals", L().add("  iDEAS ") == 1 and #L().list() == 1)
+            local long = L().add("Übergroße Wörter für später und noch mehr")
+            ok("at most 24 characters", #require("util").splitToChars(L().name(long)) == 24, L().name(long))
+            L().remove(long)
+            ok("an id is not used again", L().add("Other") == long + 1)
+            ok("a name in use is refused", L().rename(1, "OTHER") == false and L().name(1) == "Ideas")
+            send("GotoPage", 3) end,
+        -- A note and another style keep it.
+        function() local _, i = onPage(3) reader().highlight:editNote(i, true) end,
+        function() typeIn("Think about this") end,
+        function() closePages() ok("note keeps the label", onPage(3).note == "Think about this" and label(3) == "Ideas", label(3))
+            local _, i = onPage(3) reader().highlight:editHighlightStyle(i) end,
+        function() top().buttons[2][1].callback() end,
+        function() closePages() ok("another style keeps the label", label(3) == "Ideas")
+            local item, i = onPage(3) length = #item.text reader().highlight:startSelection(i) end,
+        function() local x, y = Screen:getWidth() * 0.4, Screen:getHeight() * 0.55
+            gesture("hold", x, y) gesture("hold_pan", x + 180, y + 40, { start_pos = Geom:new{ x = x, y = y } }) gesture("hold_release", x + 180, y + 40) end,
+        function() ok("extended", marks() == 4 and #onPage(3).text > length, marks() .. " " .. #onPage(3).text .. " " .. length)
+            ok("extending keeps the label", label(3) == "Ideas", label(3)) reader():reloadDocument(nil, true) end, wait, wait,
+        function() ok("reopened: labels are there", reader() and label(3) == "Ideas" and label(4) == "Ideas", reader() and label(3)) settings("labels") end,
+        function() shot("labels") fits() cell("label_1") end,
+        function() press("Rename") end,
+        function() typeIn("other") end,
+        function() ok("rename to a name in use is refused", L().name(1) == "Ideas" and top().text and top().text:find("already", 1, true), top().text) UIManager:close(top()) end,
+        function() typeIn("Quotes worth keeping!") end,
+        function() ok("renamed", L().name(1) == "Quotes worth keeping!" and top().name == "folyux_menu" and shows_text(top(), "Quotes worth"), L().name(1))
+            closePages() notes() end,
+        function() ok("renamed everywhere", shows_text(top(), "Quotes worth keeping!  ·  ") and not shows_text(top(), "Ideas")) shot("notes") fits() cell("label") end,
+        function() shot("filter-choice") onScreen("choice of filter fits") press("Quotes worth keeping!") end,
+        function() ok("filter", #top().shown == 2, #top().shown) shot("filtered") fits()
+            local c = top().cells ok("filter stands beside the kinds", c.label.dimen.x >= c.kind_bookmark.dimen.x + c.kind_bookmark.dimen.w, c.label.dimen.x)
+            cell("kind_note") end,
+        function() ok("filter and kind together", #top().shown == 1, #top().shown) cell("kind_all") end,
+        function() cell("label") end,
+        function() press("All labels") end,
+        function() ok("all again", #top().shown == 4, #top().shown) top().search = "quotes worth" top():refresh() end,
+        function() ok("search looks at the label", #top().shown == 2, #top().shown) top().search = nil top():refresh() end,
+        function() cell("export") end,
+        function() local t = exported() ok("export names the label", select_count(t, "_Quotes worth keeping!  ·  ") == 2, t) UIManager:close(top()) end,
+        function() local n for i, e in ipairs(top().shown) do if e.item.pageno == 5 then n = i end end hold("item" .. n) end,
+        function() ok("holding offers a label", offers("Label")) shot("hold") press("Label") end,
+        function() ok("choose, none or new", offers("●  No label") and offers("Other") and offers("New label…")) shot("relabel") press("Other") end,
+        function() ok("label changed", label(5) == "Other" and shows_text(top(), "Other  ·  "), label(5)) closePages()
+            for _, name in ipairs{ "Vocabulary", "Ask my sister", "Characters", "Places", "To copy", "Funny", "Sad", "Again", "Science", "History", "Recipes", "A very long label name X" } do L().add(name) end
+            ok("14 labels", #L().list() == 14, #L().list()) send("GotoPage", 6) end,
+        highlight,
+        function() answer(1) end,
+        function() shot("many") onScreen("14 labels on the screen") press("A very long label name X") end,
+        function() ok("one of many", label(6) == "A very long label name X", label(6)) notes() end,
+        function() cell("label") end,
+        function() shot("many-filter") onScreen("14 labels to filter by") press("A very long label name X") end,
+        function() ok("long name filter", #top().shown == 1, #top().shown) shot("long-filter") fits()
+            local c = top().cells ok("long name stands beside the kinds", c.label.dimen.x >= c.kind_bookmark.dimen.x + c.kind_bookmark.dimen.w, c.label.dimen.x)
+            closePages() for i = 1, 30 do L().add("Extra " .. i) end send("GotoPage", 7) end,
+        highlight,
+        function() answer(1) end,
+        function() ok("very many scroll", top().cropping_widget ~= nil) shot("very-many") onScreen("44 labels on the screen") gesture("tap", 10, Screen:getHeight() - 10) end,
+        function() closePages() for _, l in ipairs{ unpack(L().list()) } do if l.name:find("^Extra") then L().remove(l.id) end end settings("labels") end,
+        function() shot("many-labels") fits() cell("label_1") end,
+        function() press("Delete") end,
+        function() ok("delete asks and says they stay", top().text and top().text:find("highlights stay", 1, true), top().text) shot("delete") top().ok_callback() UIManager:close(top()) end,
+        function() ok("deleted, highlights stay", L().name(1) == nil and marks() == 5, marks()) closePages() notes() end,
+        function() ok("a deleted label shows nothing", not shows_text(top(), "Quotes worth") and #top().shown == 5, #top().shown) shot("after-delete") cell("export") end,
+        function() ok("nor in the export", not exported():find("Quotes worth", 1, true) and exported():find("_Other  ·  ", 1, true), exported()) UIManager:close(top()) closePages() tapBottom() end,
+        function() cell("home") end, wait, wait,
+        function() require("folyux_highlights").open(fm()) end, wait, wait,
+        function() ok("all books show labels", shows_text(top(), "Other  ·  ") and top().cells.label ~= nil) shot("all-notes") fits() hold("item1") end,
+        function() ok("no label change from all books", not offers("Label")) UIManager:close(top()) cell("label") end,
+        function() press("Other") end,
+        function() ok("filter across books", #top().shown == 1, #top().shown) require("folyux_prefs").set("highlight_labels", false) top():refresh() end,
+        function() ok("off: no filter, no label", top().cells.label == nil and not shows_text(top(), "Other  ·  ") and #top().shown == 5, #top().shown) end,
+    }
+end
+-- The small dictionary card, with made-up answers.
+local LEAF = "leaf  /li\u{02D0}f/  noun (plural leaves)\n\n1. One of the flat, usually green parts that grow from a stem or branch of a plant.\n2. A sheet of paper in a book, with a page on each side."
+local LONG = string.rep("A long explanation that goes on for quite a while, with many examples of how the word was used in the past. ", 30)
+local HTML = "<div><b>leaf</b> <i>noun</i></div><ol><li>One of the flat green parts of a plant.</li><li>A sheet of paper.</li></ol>"
+local function lookedUp(list, y, word)
+    local results = {}
+    for i, t in ipairs(list) do results[i] = { dict = t[1], word = word or "leaf", definition = t[2], is_html = t[3] } end
+    reader().dictionary:showDict(word or "leaf", results, y and { Geom:new{ x = 300, y = y, w = 90, h = 30 } } or nil)
+end
+local function card() return top().card and top().dict_frame.dimen or Geom:new{ w = 0, h = 0 } end
+local function press(id) tap(top().button_table:getButtonById(id)) end
+local function outside() gesture("tap", 5, 5) end
+local card_height
+S.card = {
+    wait, function() dismiss() send("GotoPage", 3) reader().dictionary.highlight = reader().highlight end,
+    function() lookedUp({ { "WordNet 3.0", LEAF } }, 200) end,
+    function() shot("short") local d = card() card_height = d.h
+        ok("small card", top().card and d.h > 0 and d.h < Screen:getHeight() * 0.45, d.h)
+        ok("below the word", d.y >= 230 and d.y < 260, d.y)
+        ok("does not repeat the word that was looked up", not top().definition:find("query", 1, true))
+        ok("one dictionary: no button for the next one", top().button_table:getButtonById("next_dict") == nil)
+        ok("all lines are visible", top().stw_widget.text_widget:getAllLineCount() == top().stw_widget.text_widget:getVisLineCount())
+        outside() end,
+    function() ok("tapping outside closes it", top() == reader()) lookedUp({ { "WordNet 3.0", LEAF } }, 1100) end,
+    function() shot("above") local d = card() ok("above a word that is low on the page", d.y + d.h <= 1100 and d.y + d.h > 1070, d.y + d.h) outside() end,
+    function() lookedUp({ { "WordNet 3.0", LEAF }, { "The Collaborative International Dictionary of English", LONG }, { "Styled", HTML, true } }, 200) end,
+    function() shot("first") press("next_dict") end,
+    function() shot("long") local d = card()
+        ok("a long meaning is higher, but not too high", d.h > card_height and d.h <= Screen:getHeight() * 0.46, d.h)
+        ok("and scrolls", top().stw_widget.text_widget:getAllLineCount() > top().stw_widget.text_widget:getVisLineCount())
+        ok("the second answer", top().dict_index == 2) press("next_dict") end,
+    function() shot("styled") local d = card() ok("a styled meaning is only as high as needed", top().dict_index == 3 and d.h < Screen:getHeight() * 0.4 and top().shw_widget.htmlbox_widget.page_count == 1, d.h)
+        press("next_dict") end,
+    function() ok("starts again after the last", top().dict_index == 1) press("next_dict") end,
+    function() press("highlight") end,
+    function() ok("highlight is marked", top().save_highlight == true) press("more") end,
+    function() shot("more") ok("More opens the full window with the same answer", not top().card and top().dict_index == 2 and top().definition:find("A long explanation", 1, true) ~= nil)
+        ok("keeps what was chosen", top().save_highlight == true and top().button_table:getButtonById("highlight").text == "Unhighlight", top().button_table:getButtonById("highlight").text)
+        ok("one window", #require("ui/widget/dictquicklookup").window_list == 1) top().save_highlight = nil top():onClose() end,
+    function() ok("back in the book", top() == reader()) lookedUp({ { "WordNet 3.0", LEAF }, { "Styled", HTML, true } }) end,
+    function() shot("middle") local d = card() ok("in the middle without a word on the page", math.abs(d.y + d.h / 2 - Screen:getHeight() / 2) < 60, d.y)
+        gesture("swipe", d.x + d.w / 2, d.y + d.h / 2, { direction = "west", distance = 200 }) end,
+    function() ok("swiping shows the next answer", top().dict_index == 2) local c = top()[1] outside() end,
+    function() lookedUp({ { "WordNet 3.0", LEAF } }, 600, "a remarkably long expression that nobody would ever look up in a dictionary") end,
+    function() shot("long-word") local d = card() ok("stays on the page", d.x >= 0 and d.x + d.w <= Screen:getWidth()) outside() end,
+    function() reader().dictionary:onLookupWord("leaf", true, { Geom:new{ x = 300, y = 200, w = 90, h = 30 } }) end, wait,
+    function() ok("nothing found is a card too", top() == reader() or top().card ~= nil or top().text ~= nil) shot("nothing-found") for _ = 1, 3 do if top() ~= reader() then UIManager:close(top()) end end
+        send("SetRotationMode", 1) end, wait,
+    function() lookedUp({ { "WordNet 3.0", LEAF }, { "Long", LONG } }, 300) end,
+    function() shot("sideways") local d = card() ok("fits sideways", d.w > 0 and d.y >= 0 and d.y + d.h <= Screen:getHeight() and d.x + d.w <= Screen:getWidth(), d.y + d.h) press("next_dict") end,
+    function() shot("sideways-long") local d = card() ok("and with a long meaning", d.y >= 0 and d.y + d.h <= Screen:getHeight(), d.y + d.h) outside() send("SetRotationMode", 0) end, wait,
+    function() require("folyux_prefs").set("lookup_card", false) lookedUp({ { "WordNet 3.0", LEAF } }, 200) end,
+    function() shot("off") ok("switched off: KOReader's window", not top().card and top().dict_frame ~= nil) top():onClose() require("folyux_prefs").set("lookup_card", true) end,
 }
 -- The Manga page, with a made-up library in place of Rakuyomi's engine.
 local function copy(from, to) os.execute(string.format("mkdir -p '%s' && cp '%s' '%s'", to:match("^(.*)/"), from, to)) end
@@ -549,7 +840,7 @@ S.library = {
     function() has(1, "and ignores capitals") shot("found") library():search("nothing like this") end,
     function() has(0, "nothing found") shot("nothing") fits() cell("back") end,
     function() hold("book1") end,
-    function() ok("holding a book offers more", top().buttons and #top().buttons == 4) shot("book-menu") pick(2)() end, wait, wait,
+    function() ok("holding a book offers more", top().buttons and #top().buttons == 5) shot("book-menu") pick(3)() end, wait, wait,
     function() ok("marked as finished", library():items()[1].status == "complete", library():items()[1].status)
         ok("counts for the goal", require("folyux_stats").short().finished == 4, require("folyux_stats").short().finished)
         os.remove(library():items()[2].file) top():onShow() end, wait, wait, wait,
@@ -559,6 +850,75 @@ S.library = {
     function() ok("upright again", not sideways() and top().dimen.w == Screen:getWidth()) fits() UIManager:ToggleNightMode() end,
     function() shot("night") UIManager:ToggleNightMode() cell("current") end, wait, wait,
     function() ok("the current book opens", reader() ~= nil and reader().document.file:match("Pride")) end,
+}
+-- "Read next", "On hold" and the series on Home, with the sample library.
+local function book(title)
+    for _, b in ipairs(require("folyux_index").load()) do if b.title == title then return b end end
+end
+local function menu(title) return function() library():options(book(title)) end end
+local function choose(text)
+    return function()
+        for _, row in ipairs(top().buttons or {}) do if row[1].text == text then ok("chooses " .. text, true) return row[1].callback() end end
+        ok("chooses " .. text, false)
+    end
+end
+local function choices()
+    local t = {}
+    for _, row in ipairs(top().buttons or {}) do t[#t + 1] = row[1].text end
+    return table.concat(t, ", ")
+end
+local function queue() return #require("folyux_index").nextBooks() end
+local function onHome(name) ok(name, top().cells.shelf_recent == nil and top().cells.shelf_next == nil and top().cells.recent1 ~= nil) end
+S.lists = {
+    function() atHome() end, wait, wait, wait, wait,
+    function() onHome("nothing to read next: just Recent") ok("its file is not loaded", not package.loaded.folyux_next) cell("tab_library") end,
+    function() ok("no filters without books", top().cells.state_next == nil and top().cells.state_hold == nil) hold("book1") end,
+    function() ok("menu of a new book", choices() == "Read, Read next, Mark as finished, Details, Show in folder", choices()) choose("Read next")() end,
+    menu("The Sign of the Four"),
+    function() ok("menu of a started book", choices() == "Read, Read next, Put on hold, Mark as finished, Details, Show in folder", choices()) choose("Read next")() end,
+    menu("The Hound of the Baskervilles"), function() choose("Read next")() end,
+    menu("Sense and Sensibility"),
+    function() ok("finished: not offered", choices() == "Read, Mark as reading, Details, Show in folder", choices()) UIManager:close(top()) end,
+    menu("The Sign of the Four"), function() choose("Put on hold")() end, wait, wait,
+    function() local c = top().cells
+        ok("both filters", c.state_next ~= nil and c.state_hold ~= nil)
+        ok("the words end before the sorting", c.state_hold.dimen.x + c.state_hold.dimen.w <= c.order.dimen.x, c.state_hold.dimen.x + c.state_hold.dimen.w .. " " .. c.order.dimen.x)
+        shot("filters") fits() order("series") end,
+    function() cell("state_next") end,
+    function() ok("in the order they were added, not grouped", names("title") == "Alice's Adventures in Wonderland, The Sign of the Four, The Hound of the Baskervilles", names("title"))
+        shot("next") fits() order("title") end,
+    function() cell("state_hold") end,
+    function() has(1, "on hold") ok("says so", require("folyux_library").note(library():items()[1]) == "On hold") shot("hold") fits() cell("state_reading") end,
+    function() has(4, "a book on hold is not being read") cell("state_all") end,
+    function() cell("tab_home") end,
+    function() ok("Home offers both rows", top().cells.shelf_recent ~= nil and top().cells.shelf_next ~= nil and top().cells.recent1 ~= nil)
+        shot("home-recent") fits() cell("shelf_next") end,
+    function() ok("the Read next row", top().cells.next1 ~= nil and top().cells.next3 ~= nil and require("folyux_prefs").get("home_shelf") == "next")
+        shot("home-next") fits() cell("see_all") end,
+    function() ok("See all shows the list", top().tab == "library" and library().state == "next") cell("tab_home") end,
+    function() hold("next2") end,
+    function() ok("holding offers the book menu", choices() == "Read, Take off Read next, Continue reading, Mark as finished, Details, Show in folder", choices())
+        shot("home-menu") choose("Continue reading")() end, wait, wait,
+    function() ok("reading again", book("The Sign of the Four").status == "reading") cell("next1") end, wait, wait,
+    function() ok("a book of the row opens", reader() ~= nil and reader().document.file:match("Alice")) dismiss()
+        ok("and leaves the list", not require("folyux_next").has(reader().document.file)) tapBottom() end,
+    function() cell("home") end, wait, wait, wait, wait,
+    function() ok("two left", queue() == 2, queue()) cell("next2") end, wait, wait,
+    function() dismiss() tapBottom() end, function() cell("home") end, wait, wait, wait, wait,
+    function() local first = top():recent(5)[1]
+        ok("series of the current book", first and first.series == "Sherlock Holmes #5", first and first.series)
+        shot("home-series") fits() UIManager:broadcastEvent(Event:new("SetRotationMode", 1)) end, wait,
+    function() shot("home-sideways") fits() UIManager:broadcastEvent(Event:new("SetRotationMode", 0)) end, wait,
+    function() cell("next1") end, wait, wait,
+    function() dismiss() tapBottom() end, function() cell("home") end, wait, wait, wait, wait,
+    function() ok("the list is empty", queue() == 0, queue()) onHome("the row is gone") shot("home-empty") fits()
+        require("folyux_next").toggle(book("Kokoro").file) top():refresh() end,
+    function() cell("see_all") end, function() cell("state_next") end,
+    function() has(1, "one to read next") end,
+    menu("Kokoro"), function() choose("Mark as finished")() end, wait,
+    function() ok("an emptied filter falls back to All", library().state == "all" and top().cells.state_next == nil, library().state)
+        local Next, file = require("folyux_next"), book("Meditations").file
+        ok("a finished book leaves the list", queue() == 0) Next.toggle(file) os.remove(file) ok("a deleted file is not listed", #Next.list() == 0 and queue() == 0) end,
 }
 -- A chapter opened by Rakuyomi. Its engine does not run on a PC, so this stands in for it.
 local function pretend(name)
@@ -1010,6 +1370,82 @@ S.exit_book = leaving({ opens("sample.epub"), wait, wait, function() dismiss() t
 S.exit_comic = leaving({ opens("series/ch1.cbz"), wait, wait, function() dismiss() send("SetRotationMode", 1) end, tapTop }, tapExit)
 S.exit_after_book = leaving({ opens("sample.epub"), wait, wait, function() dismiss() tapBottom() end, function() cell("home") end, wait, wait,
     function() is("folyux_home") cell("menu") end }, tapExit)
+-- The PIN lock. sleeps() and wakes() do what the Kindle does.
+local function lock() return require("folyux_lock") end
+local function enter(pin) for n in pin:gmatch("%d") do tap(top().cells["key" .. n]) end end
+local function locked(note) ok(note, top().name == "folyux_lock" and top().locks == true, top().name) end
+local function open(note) ok(note, lock().page == nil and top().name ~= "folyux_lock", top().name) end
+local function forgot(ending) local f = io.open(sample("folyux-forgot-pin") .. (ending or ""), "w") f:close() end
+local function sleeps(kind)
+    G_reader_settings:saveSetting("screensaver_type", kind or "random_image") G_reader_settings:saveSetting("screensaver_delay", "disable")
+    local Screensaver = require("ui/screensaver")
+    if kind ~= "system" then Screensaver:setup() Screensaver:show() end
+    UIManager:broadcastEvent(Event:new("Suspend"))
+end
+local function wakes() require("ui/screensaver"):close() UIManager:broadcastEvent(Event:new("Resume")) end
+local function presetPin() -- 2580, set before the app starts
+    local hash = "ab2580"
+    for _ = 1, 200 do hash = require("ffi/sha2").sha256("ab" .. hash) end
+    local all = G_reader_settings:readSetting("folyux") or {}
+    all.pin = { salt = "ab", hash = hash }
+    G_reader_settings:saveSetting("folyux", all)
+end
+if scenario:match("lock_") or scenario == "exit_lock" then presetPin() end
+S.lock = {
+    function() atHome() ok("not loaded without a PIN", not package.loaded.folyux_lock) sleeps() end, wait,
+    function() wakes() end, wait,
+    function() ok("no PIN: nothing asked", not package.loaded.folyux_lock) atHome() cell("menu") end, function() cell("settings") end, function() cell("section_device") end,
+    function() shot("settings") fits() cell("pin") end,
+    function() ok("tells about a forgotten PIN first", top().text and top().text:find("folyux-forgot-pin", 1, true) and top().text:find("cable", 1, true)) shot("about") local box = top() UIManager:close(box) box.ok_callback() end,
+    function() ok("asks for a new one", top().prompt == "Choose a PIN" and not top().locks) shot("choose") fits() enter("13") tap(top().cells.delete) ok("a digit can be taken back", top().digits == "1") enter("3") end, function() shot("two-digits") enter("79") end,
+    function() ok("asks again", top().prompt == "Enter it once more") enter("1111") end,
+    function() ok("two different ones", top().prompt == "Choose a PIN" and top().note ~= nil) shot("different") enter("1379") end, function() enter("1379") end,
+    function() ok("says that it is on", top().text and top().text:find("is on", 1, true)) UIManager:close(top()) end,
+    function() local pin = require("folyux_prefs").get("pin") ok("the PIN itself is not stored", pin and pin.hash and #pin.hash == 64 and not require("dump")(pin):find("1379", 1, true)) shot("on") cell("close") end,
+    function() open("not asked right after") sleeps() end, wait,
+    function() local stack = UIManager._window_stack
+        ok("the sleep screen lies on the PIN page", stack[#stack].widget.name ~= "folyux_lock" and lock().page ~= nil and stack[#stack - 1].widget == lock().page) shot("asleep") wakes()
+        ok("awake: nothing but the PIN page on top", top() == lock().page) end,
+    function() locked("asks after sleep") shot("awake") enter("1378") end,
+    function() locked("a wrong one") ok("says so", top().note:find("not the PIN", 1, true)) enter("1379") end,
+    function() open("the right one") atHome() top():read(sample("sample.epub")) end, wait, wait,
+    function() dismiss() send("GotoPage", 3) selectText() end,
+    function() ok("a menu is open in the book", top().buttons ~= nil) sleeps() end, wait, wakes, wait,
+    function() locked("above an open menu") gesture("swipe", 700, 600, { direction = "west", distance = 400 }) gesture("tap", 900, 1200)
+        gesture("hold", 400, 400) UIManager:sendEvent(Event:new("KeyPress", { Back = true, match = function() return false end, key = "Back", modifiers = {} })) end,
+    function() locked("still there") ok("the book below does not notice", page() == 3 and marks() == 0, page()) enter("1379") end,
+    function() open("back in the book") ok("where it was", page() == 3) for _ = 1, 3 do if top() ~= reader() then UIManager:close(top()) end end reader().highlight:clear() send("SetRotationMode", 1) end, wait,
+    function() sleeps() end, wait, wakes, wait,
+    function() locked("sideways") ok("in the shape of the screen", top().dimen.w == Screen:getWidth()) shot("sideways") fits() enter("1379") end,
+    function() open("opened sideways") send("SetRotationMode", 0) end, wait,
+    function() sleeps("system") end, wait,
+    function() locked("also with the system's own sleep screen") wakes() forgot() UIManager:broadcastEvent(Event:new("Resume")) end,
+    function() ok("the file for a forgotten PIN removes it", lock().page == nil and require("folyux_prefs").get("pin") == nil) shot("removed")
+        ok("and is gone", not io.open(sample("folyux-forgot-pin"))) UIManager:close(top()) sleeps() end, wait, wakes,
+    function() open("not asked any more") end,
+}
+S.lock_start = {
+    function() locked("asks when the app starts") ok("above everything", UIManager._window_stack[#UIManager._window_stack].widget == lock().page) shot("start") lock().WAIT = 4 enter("1111") end,
+    function() enter("1112") end, function() enter("1113") end, function() enter("1114") end, function() enter("1115") end,
+    function() ok("five wrong ones", top().note and top().note:find("Wait", 1, true)) shot("wait") enter("2580") end,
+    function() locked("even the right one has to wait") end, wait, wait, wait,
+    function() ok("the message goes away", top().note == nil) enter("2580") end,
+    function() open("then it opens") ok("the home screen is there", top().name == "folyux_home" or top() ~= nil) atHome() is("folyux_home") cell("menu") end,
+    function() cell("settings") end, function() cell("section_device") end, function() cell("pin") end, pick(1),
+    function() ok("changing asks for the old one", top().prompt == "Enter your PIN" and not top().locks) enter("2580") end,
+    function() ok("then for a new one", top().prompt == "Choose a PIN") tap(top().cells.leave) end,
+    function() is("folyux_menu", "cancelled") cell("pin") end, pick(2), function() enter("2580") end,
+    function() is("folyux_menu", "switched off") ok("gone", require("folyux_prefs").get("pin") == nil) end,
+}
+S.lock_book = {
+    function() locked("a book that is opened first is covered too") ok("the book is below", reader() ~= nil) shot("start") enter("2580") end,
+    function() open("opens") dismiss() ok("the book", top() == reader()) send("GotoPage", 2) end,
+}
+S.lock_forgot = {
+    function() ok("removed at the start", require("folyux_prefs").get("pin") == nil and lock().page == nil) end,
+}
+if scenario == "lock_forgot" then forgot(".txt") end
+S.exit_lock = leaving({ function() locked("asks") end }, function() tap(top().cells.leave) end)
 S.exit_restart = leaving({ function() atHome() cell("menu") end }, function() UIManager:broadcastEvent(Event:new("Restart")) end)
 
 dofile(os.getenv("FOLYUX_TESTS") .. "/settings.lua")(S, { ok = ok, shot = shot, top = top, reader = reader, dismiss = dismiss, is = is, fits = fits, cell = cell, atHome = atHome })
@@ -1023,7 +1459,8 @@ if scenario:match("^options_") or scenario:match("^tour_") then
     G_reader_settings:saveSetting("folyux_light", false)
     G_reader_settings:saveSetting("plugins_disabled", {})
 end
-local pace = scenario:match("^tour_") and 0.7 or 1.2
+-- Those with many steps would run past the time limit at the usual pace.
+local pace = scenario == "labels" and 0.6 or (scenario:match("^tour_") or scenario == "lists") and 0.7 or 1.2
 
 local steps, n = S[scenario], 0
 local function nxt()

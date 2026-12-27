@@ -11,7 +11,10 @@ local Index = require("folyux_index")
 local Prefs = require("folyux_prefs")
 local UI = require("folyux_ui")
 
-local STATES = { { "all", "All" }, { "unread", "Unread" }, { "reading", "Reading" }, { "finished", "Finished" } }
+local STATES = {
+    { "all", "All" }, { "unread", "Unread" }, { "reading", "Reading" }, { "finished", "Finished" },
+    { "next", "Read next" }, { "hold", "On hold" },
+}
 local ORDERS = {
     { "title", "Title" }, { "read", "Recently read" }, { "added", "Recently added" }, { "author", "Authors" }, { "series", "Series" },
 }
@@ -28,13 +31,14 @@ end
 function Library.note(book)
     if book.status == "complete" then return "Finished" end
     if not book.status then return "New" end
+    if book.status == "abandoned" then return "On hold" end
     return string.format("%d%%", math.floor((book.percent or 0) * 100 + 0.5))
 end
 
 function Library:items()
     local order = Prefs.get("library_order")
     local options = { state = self.state, order = order, text = self.text, author = self.author, series = self.series }
-    local grouped = (order == "author" or order == "series") and not self.author and not self.series and not self.text
+    local grouped = self.state ~= "next" and (order == "author" or order == "series") and not self.author and not self.series and not self.text
     if grouped then return Index.groups(order, options), true end
     return Index.list(options), false
 end
@@ -65,9 +69,31 @@ function Library:header(width)
     return UI.between(width, left, tools)
 end
 
+-- "Read next" and "On hold" are only offered while they have a book.
+function Library:states()
+    local has = { next = #Index.nextBooks() > 0 }
+    for _, book in ipairs(Index.load()) do
+        if Index.state(book) == "hold" and not Index.isManga(book) then
+            has.hold = true
+            break
+        end
+    end
+    local list = {}
+    for _, state in ipairs(STATES) do
+        local value = state[1]
+        if value ~= "next" and value ~= "hold" or has[value] then
+            list[#list + 1] = state
+        elseif self.state == value then
+            self.state, self.page = "all", 1
+        end
+    end
+    return list
+end
+
 function Library:filters(width)
     local px = UI.px
-    local row = UI.words(STATES, self.state, function(value)
+    local states = self:states() -- before self.state is read: an emptied one falls back to "all"
+    local row = UI.words(states, self.state, function(value)
         self.state, self.page = value, 1
         self.window:refresh()
     end, self.window.cells, "state_")
@@ -126,8 +152,7 @@ function Library:rows(items, width, height, first, grouped)
         else
             local note = UI.text(Library.note(item), "sans", 14, nil, UI.GRAY)
             local text_w = width - cover_w - px(16) - px(80)
-            local author, series = Index.author(item), item.series
-            if series and item.series_index then series = series .. " #" .. tostring(item.series_index):gsub("%.0$", "") end
+            local author, series = Index.author(item), Index.series(item)
             local text = UI.column("left",
                 UI.text(Index.title(item), "bold", 18, text_w),
                 (author or series) and UI.text(table.concat({ author or series, author and series or nil }, "  ·  "), "italic", 14, text_w, UI.GRAY),
@@ -244,26 +269,39 @@ function Library:options(book)
             util_fm.saveSummary(settings, summary)
             BookList.resetBookInfoCache(book.file)
             Index.note(book.file, book.percent or 0, status)
+            if status == "complete" then require("folyux_next").remove(book.file) end
             self.window:refresh()
             Index.update(function() self.window:refresh() end)
         end
     end
     local finished = book.status == "complete"
-    dialog = require("ui/widget/buttondialog"):new{
-        title = Index.title(book), title_align = "center",
-        buttons = {
-            { { text = "Read", callback = function() close() self.window:read(book.file) end } },
-            { { text = finished and "Mark as reading" or "Mark as finished", callback = mark(finished and "reading" or "complete") } },
-            { { text = "Details", callback = function()
-                close()
-                self.window.ui.bookinfo:show(book.file)
-            end } },
-            { { text = "Show in folder", callback = function()
-                close()
-                self.window:folders(book.file)
-            end } },
-        },
+    local buttons = {
+        { { text = "Read", callback = function() close() self.window:read(book.file) end } },
+        { { text = finished and "Mark as reading" or "Mark as finished", callback = mark(finished and "reading" or "complete") } },
+        { { text = "Details", callback = function()
+            close()
+            self.window.ui.bookinfo:show(book.file)
+        end } },
+        { { text = "Show in folder", callback = function()
+            close()
+            self.window:folders(book.file)
+        end } },
     }
+    local Next = require("folyux_next")
+    local queued, at = Next.has(book.file), 2
+    if queued or not finished then
+        table.insert(buttons, at, { { text = queued and "Take off Read next" or "Read next", callback = function()
+            close()
+            Next.toggle(book.file)
+            self.window:refresh()
+        end } })
+        at = at + 1
+    end
+    if book.status and not finished then
+        local held = book.status == "abandoned"
+        table.insert(buttons, at, { { text = held and "Continue reading" or "Put on hold", callback = mark(held and "reading" or "abandoned") } })
+    end
+    dialog = require("ui/widget/buttondialog"):new{ title = Index.title(book), title_align = "center", buttons = buttons }
     self.dialog = dialog
     UIManager:show(dialog)
 end

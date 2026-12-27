@@ -1,0 +1,98 @@
+--- a/frontend/ui/widget/dictquicklookup.lua
++++ b/frontend/ui/widget/dictquicklookup.lua
+@@ -305,6 +305,17 @@
+ 
+     self.temp_large_window = DictQuickLookup.temp_large_window_request and DictQuickLookup.temp_large_window_request.is_large_window == true
+ 
++    -- Folyux: a small card for a word's meaning. "More" on it opens this window, with full_window set.
++    self.card = not self.is_wiki and not self.full_window and not self.temp_large_window and Device:isTouchDevice()
++        and not G_reader_settings:isTrue("dict_largewindow") and (G_reader_settings:readSetting("folyux") or {}).lookup_card ~= false
++    if self.card then
++        self.menu_scrolled_offsets, self.menu_opened = {}, {}
++        self:changeDictionary(1, true)
++        require("folyux_card").build(self)
++        table.insert(DictQuickLookup.window_list, self)
++        return
++    end
++
+     -- We no longer support setting a default dict with Tap on title.
+     -- self:changeToDefaultDict()
+     if DictQuickLookup.temp_large_window_request and DictQuickLookup.temp_large_window_request.dict_index then
+@@ -312,7 +323,7 @@
+         DictQuickLookup.temp_large_window_request.dict_index = nil
+         self._is_temporary_large_window = true
+     else
+-        self:changeDictionary(1, true) -- don't call update
++        self:changeDictionary(self.full_window and self.dict_index or 1, true) -- don't call update
+     end
+ 
+     -- And here comes the initial widget layout...
+@@ -1144,6 +1155,7 @@
+     -- 'line-height: 1.3' to have it similar to textboxwidget,
+     -- and follow user's choice on justification
+     local css_justify = G_reader_settings:nilOrTrue("dict_justify") and "text-align: justify;" or ""
++    if self.card then css_justify = "line-height: 1.45;" end
+     local css = [[
+         @page {
+             margin: 0;
+@@ -1232,7 +1244,8 @@
+             width = self.content_width,
+             height = self.definition_height,
+             dialog = self,
+-            justified = G_reader_settings:nilOrTrue("dict_justify"), -- allow for disabling justification
++            justified = not self.card and G_reader_settings:nilOrTrue("dict_justify"), -- allow for disabling justification
++            line_height = self.card and require("folyux_card").LINE_HEIGHT or nil,
+             lang = self.lang and self.lang:lower() or self.lang_out,
+             para_direction_rtl = self.rtl_lang,     -- only available on wikipedia results
+             auto_para_direction = not self.is_wiki, -- only for dict results (we don't know their lang)
+@@ -1261,6 +1274,7 @@
+ end
+ 
+ function DictQuickLookup:update()
++    if self.card then return require("folyux_card").update(self) end
+     -- Only free the core definition widgets to release their MuPDF instances,
+     -- scheduled image updates, and heavy layout arrays.
+     -- Do NOT arbitrarily free self[1] as this cascades down to the bottom
+@@ -1411,13 +1425,13 @@
+ 
+     -- NOTE: Drop region to make it a full-screen flash
+     UIManager:setDirty(nil, function()
+-        return "flashui", nil
++        return "flashui", self.card and self.dict_frame.dimen or nil
+     end)
+ end
+ 
+ function DictQuickLookup:onShow()
+     UIManager:setDirty(self, function()
+-        return "flashui", self.dict_frame.dimen
++        return self.card and "ui" or "flashui", self.dict_frame.dimen
+     end)
+     return true
+ end
+@@ -1521,6 +1535,7 @@
+ 
+ function DictQuickLookup:addQueryWordToResult()
+     -- Extracted to a separate method so it can be removed by user patches.
++    if self.card then return end
+     if self.is_html then
+         self.definition = self.definition.."<br/>_______<br/>"
+     else
+@@ -1585,7 +1600,7 @@
+         self:onClose()
+         return true
+     end
+-    if ges_ev.pos:intersectWith(self.dict_title.dimen) and not self.is_wiki then
++    if ges_ev.pos:intersectWith(self.dict_title.dimen) and not self.is_wiki and not self.card then
+         self.ui:handleEvent(Event:new("TogglePreferredDict", self.dictionary))
+         -- Re-display current result, with title bar updated
+         self:changeDictionary(self.dict_index)
+--- a/frontend/ui/widget/scrolltextwidget.lua
++++ b/frontend/ui/widget/scrolltextwidget.lua
+@@ -62,6 +62,7 @@
+         fgcolor = self.fgcolor,
+         width = self.width - self.scroll_bar_width - self.text_scroll_span,
+         height = self.height,
++        line_height = self.line_height, -- Folyux: nil keeps the usual one
+         images = self.images,
+         alignment = self.alignment,
+         justified = self.justified,

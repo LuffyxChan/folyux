@@ -260,6 +260,10 @@ function SECTIONS.shelf(self, add)
     add{ id = "goal", text = "Books to finish this year", words = "yearly goal", value = goal and tostring(goal) or "No goal", callback = function()
         require("folyux_stats").askGoal(function() self:refresh() end)
     end }
+    local minutes = Prefs.get("daily_goal")
+    add{ id = "daily_goal", text = "Minutes to read each day", words = "daily goal", value = minutes and minutes .. " min" or "No goal", callback = function()
+        require("folyux_stats").askDailyGoal(function() self:refresh() end)
+    end }
     local streak = require("folyux_stats").short().streak
     add{ id = "streak", text = "Days in a row", note = "Bring your streak along from another app", words = "streak freeze simpleui",
         value = streak == 1 and "1 day" or streak .. " days", callback = function()
@@ -283,12 +287,56 @@ function SECTIONS.notes(self, add)
         Prefs.toggle("simple_highlight")
         self:refresh()
     end }
+    add{ id = "highlight_labels", text = "Highlight labels", note = "Sort highlights with your own words", words = "tag category group", on = onOff(Prefs.get("highlight_labels")), callback = function()
+        Prefs.toggle("highlight_labels")
+        self:refresh()
+    end }
+    if Prefs.get("highlight_labels") then
+        local count = #require("folyux_labels").list()
+        add{ id = "labels", text = "Your labels", note = count == 0 and "None yet" or count == 1 and "1 label" or count .. " labels",
+            words = "highlight tag rename delete", callback = function()
+                self.search = nil
+                self:go("labels")
+            end }
+    end
+    add{ id = "lookup_card", text = "Small dictionary card", note = "Off brings back KOReader's own window", words = "meaning lookup popup", on = onOff(Prefs.get("lookup_card")), callback = function()
+        Prefs.toggle("lookup_card")
+        self:refresh()
+    end }
     add{ id = "lookup", text = "Look up a word", words = "dictionary meaning", callback = function()
         self:closeAll()
         ui:handleEvent(Event:new("ShowDictionaryLookup"))
     end }
     add{ id = "dictionaries", text = "Dictionaries", note = "Choose, order and download them", words = "dictionary language install", callback = function()
         allOptions(self, { topic = "notes", id = "dictionary_settings" })
+    end }
+end
+
+function SECTIONS.labels(self, add)
+    local Labels = require("folyux_labels")
+    local function refresh() self:refresh() end
+    local function rename(label)
+        self.dialog = Labels.ask("Rename the label", label.name, function(name)
+            if Labels.rename(label.id, name) then return label.id end
+            if util.trim(name) ~= "" then UI.message("There is already a label with this name.") end
+        end, refresh)
+    end
+    local function delete(label)
+        UIManager:show(require("ui/widget/confirmbox"):new{
+            text = "Delete the label “" .. label.name .. "”?\nThe highlights stay.", ok_text = "Delete",
+            ok_callback = function()
+                Labels.remove(label.id)
+                self:refresh()
+            end,
+        })
+    end
+    for _, label in ipairs(Labels.list()) do
+        add{ id = "label_" .. label.id, text = label.name, callback = function()
+            UI.choose(label.name, { { rename, "Rename" }, { delete, "Delete" } }, nil, function(action) action(label) end)
+        end }
+    end
+    add{ id = "label_new", text = "New label", callback = function()
+        self.dialog = Labels.ask("New label", nil, Labels.add, refresh)
     end }
 end
 
@@ -322,6 +370,9 @@ function SECTIONS.device(self, add)
             end)
         end }
     end
+    add{ id = "pin", text = "PIN lock", note = "Asked for at the start and after sleep", words = "password passcode code security private", on = onOff(Prefs.get("pin") ~= nil), callback = function()
+        require("folyux_lock").settings(function() self:refresh() end)
+    end }
     add{ id = "clock", text = "12-hour clock", words = "time 24 hour am pm", on = G_reader_settings:isTrue("twelve_hour_clock"), callback = function()
         G_reader_settings:flipNilOrFalse("twelve_hour_clock")
         UIManager:broadcastEvent(Event:new("TimeFormatChanged"))
@@ -378,8 +429,8 @@ function SECTIONS.about(self, add)
     add{ id = "about", text = "About Folyux", note = "Version and credits", callback = function() Page.show(require("folyux_about"), { parent = self }) end }
 end
 
-local TITLES = setmetatable({ root = "Settings", fonts = "Font", features = "Features" }, { __index = Topics.TITLES })
-local PARENTS = { fonts = "text", features = "extras" }
+local TITLES = setmetatable({ root = "Settings", fonts = "Font", features = "Features", labels = "Your labels" }, { __index = Topics.TITLES })
+local PARENTS = { fonts = "text", features = "extras", labels = "notes" }
 local ORDER = {}
 for _, topic in ipairs(Topics.PLACES) do ORDER[#ORDER + 1] = topic[1] end
 
