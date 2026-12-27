@@ -7,6 +7,7 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local UIManager = require("ui/uimanager")
 local util = require("util")
 local Actions = require("folyux_actions")
+local Build = require("folyux_build")
 local Light = require("folyux_light")
 local Page = require("folyux_page")
 local Pairing = require("folyux_pairing")
@@ -299,10 +300,12 @@ function SECTIONS.notes(self, add)
                 self:go("labels")
             end }
     end
-    add{ id = "lookup_card", text = "Small dictionary card", note = "Off brings back KOReader's own window", words = "meaning lookup popup", on = onOff(Prefs.get("lookup_card")), callback = function()
-        Prefs.toggle("lookup_card")
-        self:refresh()
-    end }
+    if Build.patched then -- the card is one of our patches
+        add{ id = "lookup_card", text = "Small dictionary card", note = "Off brings back KOReader's own window", words = "meaning lookup popup", on = onOff(Prefs.get("lookup_card")), callback = function()
+            Prefs.toggle("lookup_card")
+            self:refresh()
+        end }
+    end
     add{ id = "lookup", text = "Look up a word", words = "dictionary meaning", callback = function()
         self:closeAll()
         ui:handleEvent(Event:new("ShowDictionaryLookup"))
@@ -413,7 +416,7 @@ function SECTIONS.about(self, add)
     if Update.base then
         local found = Update.found()
         add{ id = "updates", text = "Check for updates", words = "new version upgrade download github",
-            note = found and "Version " .. found.version .. (Update.ready() and " is ready to install" or " is available") or "You have " .. require("folyux_info").version,
+            note = found and "Version " .. found.version .. (Update.ready() and " is ready to install" or " is available") or "You have " .. Build.info.version,
             callback = function() require("folyux_updatepage").open(self) end }
         add{ id = "update_check", text = "Look for updates once a day", note = "Only when Wi-Fi is on. Home then says so.", words = "automatic new version github",
             on = onOff(Prefs.get("update_check")), callback = function()
@@ -436,12 +439,24 @@ for _, topic in ipairs(Topics.PLACES) do ORDER[#ORDER + 1] = topic[1] end
 
 local function available(self, section) return section ~= "book" or self.ui.document end
 
+-- Puts KOReader's menu together without showing it, drawn as ours. Our patches see to that; without them,
+-- ours stands in for KOReader's only while KOReader makes the menu.
+local function makeMenu(ui)
+    if Build.patched then return ui.menu:onShowMenu(nil, true) end
+    local ours = require("folyux_allmenu") -- first, as it is built on KOReader's
+    local own = package.loaded["ui/widget/touchmenu"]
+    package.loaded["ui/widget/touchmenu"] = ours
+    local ok, err = pcall(ui.menu.onShowMenu, ui.menu, nil, true)
+    package.loaded["ui/widget/touchmenu"] = own
+    if not ok then error(err, 0) end
+end
+
 -- KOReader's options. where: { topic, id } or { path }. Going back leads here again.
 function allOptions(self, where)
     local ui, from_home, section, search, page = self.ui, self.from_home, self.section, self.search, self.page
     self:closeAll()
     require("folyux_later").all()
-    ui.menu:onShowMenu(nil, true)
+    makeMenu(ui)
     local menu = ui.menu.menu_container[1]
     menu.from_home = from_home
     menu.back_to = function() Menu.open(ui, from_home, section, { search = search, page = page }) end

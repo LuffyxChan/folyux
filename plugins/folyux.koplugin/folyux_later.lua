@@ -11,6 +11,8 @@ end
 
 -- wanted(plugin) says which. ui: where they are added now; without it the next screen picks them up.
 local function load(wanted, ui)
+    -- Without our patches, KOReader has loaded everything already.
+    if not PluginLoader.loadLater then return end
     local Light = require("folyux_light")
     local fresh = PluginLoader:loadLater(function(plugin) return wanted(plugin.name, Light.LATER[plugin.name]) end)
     if not ui or #fresh == 0 then return end

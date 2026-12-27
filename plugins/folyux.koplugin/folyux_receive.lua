@@ -49,7 +49,7 @@ function Receive:start()
     local Upload = require("folyux_upload")
     local ip = address()
     if not ip or not Upload.isHome(ip) then
-        self.problem = "The Kindle is not in a home Wi-Fi network."
+        self.problem = "The " .. require("folyux_build").device .. " is not in a home Wi-Fi network."
         return
     end
     local server = require("socket").bind("*", 0, 16)

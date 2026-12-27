@@ -276,7 +276,7 @@ function Highlights:export()
         if util.writeToFile(table.concat(out, "\n") .. "\n", folder .. "/" .. name .. ".md", true) then saved = saved + 1 end
     end
     if saved == 0 then return UI.message("The notes could not be saved.") end
-    UI.message(string.format("Saved %s in the “Notes” folder.\nConnect the Kindle to a computer to copy %s.",
+    UI.message(string.format("Saved %s in the “Notes” folder.\nConnect the " .. require("folyux_build").device .. " to a computer to copy %s.",
         saved == 1 and "the notes of one book" or "the notes of " .. saved .. " books", saved == 1 and "the file" or "them"))
 end
 

@@ -3,6 +3,14 @@ Folyux's own part of the app: everything here sits on top of KOReader, Rakuyomi,
 LeadingMangaZoom, and can be switched off in the short menu.
 ]]
 
+-- The add-on in KOReader changes itself to a downloaded update here, before anything else of it is loaded.
+local Swap
+if not require("pluginloader").loadLater then
+    Swap = require("folyux_swap")
+    local new = Swap.start(debug.getinfo(1, "S").source)
+    if new then return new end
+end
+
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Home = require("folyux_home")
@@ -50,6 +58,7 @@ function Folyux:init()
     if not started then
         if Prefs.get("pin") then require("folyux_lock").start() end
         Later.idle()
+        if Swap then Swap.finish() end
     end
     started = true
 end
@@ -126,7 +135,7 @@ function Folyux:noteManga()
     if chapter then
         self.manga = {
             source_id = chapter.source_id, manga_id = chapter.manga_id, chapter_id = chapter.id,
-            title = package.loaded["MangaReader"].manga_title, file = self.ui.document.file,
+            title = package.loaded["MangaReader"].manga_title or require("folyux_manga").title(chapter.source_id, chapter.manga_id), file = self.ui.document.file,
             chapter = chapter.chapter_num and ("Chapter " .. tostring(chapter.chapter_num)) or chapter.title,
             viewer = viewer and require("Backend").MangaViewerName[viewer], state_viewer = package.loaded["MangaReader"].state_viewer,
         }
@@ -173,6 +182,7 @@ end
 -- The file manager under the home screen closes: on exit, for one. Left open, the home screen would
 -- keep the app running with nothing behind it.
 function Folyux:onCloseWidget()
+    if Swap then Swap.over() end
     require("folyux_worker").stop()
     require("folyux_update").stop()
     if not self.ui.document and Home.instance and Home.instance.ui == self.ui then Home.instance:close() end

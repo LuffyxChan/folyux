@@ -10,6 +10,7 @@ local Persist = require("persist")
 local UIManager = require("ui/uimanager")
 local util = require("util")
 local Actions = require("folyux_actions")
+local Build = require("folyux_build")
 local Index = require("folyux_index")
 local UI = require("folyux_ui")
 
@@ -31,6 +32,19 @@ local function saved()
     return Manga.series
 end
 
+-- The name of a series, for Rakuyomi's own release, which does not say it with a chapter. Ours does.
+function Manga.title(source_id, manga_id)
+    local function find(list)
+        for _, series in ipairs(list) do
+            if series.id == manga_id and series.source.id == source_id then return series.title end
+        end
+    end
+    local title = find(saved())
+    if title then return title end
+    local response = require("Backend").getMangasInLibrary() -- added since the list was last shown
+    return response.type ~= "ERROR" and find(response.body) or nil
+end
+
 local function number(value) return type(value) == "number" and value or tonumber(value) end
 
 -- Only what this page and the chapter list need.
@@ -49,7 +63,7 @@ function Manga:connect()
     local fm = self.window.ui
     require("folyux_later").manga(fm)
     if not fm.rakuyomi then
-        self.problem = "Rakuyomi is switched off. You can switch it on in Settings under Features."
+        self.problem = Build.patched and "Rakuyomi is switched off. You can switch it on in Settings under Features." or Build.noRakuyomi()
         return false
     end
     local Backend = require("Backend")
@@ -193,7 +207,8 @@ end
 
 function Manga:empty(width, height)
     local text, button = "Nothing here.", nil
-    if self.problem and #saved() == 0 then
+    -- Without Rakuyomi, "Files" still says where comics go.
+    if self.problem and #saved() == 0 and (Build.patched or self.state ~= "files") then
         text = self.problem
         button = { "Try again", function() self:fetch() end }
     elseif self.text then

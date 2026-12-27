@@ -6,6 +6,7 @@ local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local util = require("util")
+local Build = require("folyux_build")
 local Pairing = require("folyux_pairing")
 local Prefs = require("folyux_prefs")
 
@@ -133,7 +134,9 @@ function Actions.rakuyomiSetting(key)
 end
 
 function Actions.setRakuyomiSetting(key, value)
-    local Backend = require("Backend")
+    -- Its settings file can be there without Rakuyomi itself.
+    local found, Backend = pcall(require, "Backend")
+    if not found then return message(Build.noRakuyomi()) end
     Backend.getBackend()
     if not Backend.getInitialized() then return message("The manga engine did not start. Try again from Manga.") end
     local response = Backend.getSettings()
@@ -156,7 +159,7 @@ end
 function Actions.library(after)
     local fm = Actions.fileManager()
     if fm then require("folyux_later").manga(fm) end
-    if not fm or not fm.rakuyomi then return message("Rakuyomi is switched off.") end
+    if not fm or not fm.rakuyomi then return message(Build.noRakuyomi()) end
     fm.rakuyomi:openLibraryView()
     if not after then return end
     for i = #UIManager._window_stack, 1, -1 do
@@ -168,7 +171,11 @@ end
 -- Opens the chapter that was read last, connected to Rakuyomi, so that the next chapter follows.
 function Actions.continueManga(last)
     require("folyux_later").manga(Actions.fileManager())
-    local Backend = require("Backend")
+    local found, Backend = pcall(require, "Backend")
+    if not found then
+        Actions.mangaPage()
+        return message(Build.noRakuyomi())
+    end
     local ChapterListing = require("ChapterListing")
     local Trapper = require("ui/trapper")
     Backend.getBackend()
@@ -218,7 +225,8 @@ function Actions.searchBooks(text)
     local plain = Class.isFileMatch
     local here = require("libs/libkoreader-lfs").currentdir()
     searcher.isFileMatch = function(self, filename, fullpath, ...)
-        if util.stringStartsWith(fullpath, here .. "/") or fullpath:find("^/mnt/us/koreader/") or fullpath:find("^/mnt/us/folyux/") then
+        if util.stringStartsWith(fullpath, here .. "/") or fullpath:find("^/mnt/us/koreader/") or fullpath:find("^/mnt/us/folyux/")
+            or fullpath:find("^/mnt/onboard/%.adds/") or fullpath:find("^/mnt/onboard/%.kobo/") then
             return false
         end
         return plain(self, filename, fullpath, ...)

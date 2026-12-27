@@ -3,12 +3,15 @@
 
   python3 build.py kindle [--userdata DIR]   -> dist/folyux-install.tar and dist/FolyuxReader.sh
   python3 build.py linux                     -> an unpacked copy for testing on a PC
+  python3 build.py addon                     -> dist/folyux-koreader-plugin.zip, the add-on for an existing KOReader
+  python3 build.py plain [--koreader VERSION] [--with-manga] -> untouched KOReader for a PC with that add-on in it, for testing;
+                                                                with the manga plugins beside it, as they come
 
 Downloads are read from --downloads and must match the checksums in config.json.
 Every patch must apply exactly, otherwise the build stops.
 """
 import base64
-import argparse, hashlib, io, json, os, re, shutil, sqlite3, subprocess, sys, tarfile, tempfile, zipfile
+import argparse, hashlib, io, json, os, re, shutil, sqlite3, subprocess, sys, tarfile, tempfile, time, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -66,13 +69,41 @@ def lua_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
+def info_lua(credits, more=""):
+    return ("-- Written by build.py from config.json.\nreturn {\n"
+            + "".join(f"    {k} = {lua_str(v)},\n" for k, v in
+                      (("name", CFG["name"]), ("id", CFG["id"]), ("version", CFG["version"]),
+                       ("tagline", CFG["tagline"]), ("repo", CFG["repo"]), ("credits", credits)))
+            + more + "}\n")
+
+
+def linux_app(app, downloads, entry):
+    with tarfile.open(checked(downloads, entry)) as t, tempfile.TemporaryDirectory() as tmp:
+        t.extractall(tmp, filter="tar")
+        shutil.copytree(Path(tmp) / "lib/koreader", app, dirs_exist_ok=True, symlinks=True)
+
+
+def addon(out):
+    """The add-on as one zip: our plugin folder, which says itself what it is, and the licence."""
+    folder = f"{CFG['id']}.koplugin"
+    own = ROOT / "plugins" / folder
+    files = {f"{folder}/{p.relative_to(own).as_posix()}": p.read_bytes()
+             for p in own.rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+    files[f"{folder}/folyux_info.lua"] = info_lua(f"{CFG['name']} {CFG['version']} (AGPL-3.0)", "    addon = true,\n").encode()
+    files[f"{folder}/LICENSE"] = (ROOT / "LICENSE").read_bytes()  # inside, so that unzipping adds nothing but the folder
+    with zipfile.ZipFile(out, "w") as z:
+        for name in sorted(files):
+            info = zipfile.ZipInfo(name, time.gmtime(EPOCH)[:6])
+            info.compress_type, info.create_system, info.external_attr = zipfile.ZIP_DEFLATED, 3, 0o100644 << 16
+            z.writestr(info, files[name])
+    return len(files)
+
+
 def assemble(app, downloads, target):
     if target == "kindle":
         unzip(checked(downloads, CFG["koreader"]["kindlehf"]), app, "koreader")
     else:
-        with tarfile.open(checked(downloads, CFG["koreader"]["linux"])) as t, tempfile.TemporaryDirectory() as tmp:
-            t.extractall(tmp, filter="tar")
-            shutil.copytree(Path(tmp) / "lib/koreader", app, dirs_exist_ok=True, symlinks=True)
+        linux_app(app, downloads, CFG["koreader"]["linux"])
     patch(app, "koreader")
 
     credits = [f"KOReader {CFG['koreader']['version']} (AGPL-3.0)"]
@@ -91,13 +122,25 @@ def assemble(app, downloads, target):
 
     shutil.copy(ROOT / "resources/logo.png", app / "resources/koreader.png")  # shown where there is no other picture
 
-    (app / "frontend/folyux_info.lua").write_text(
-        "-- Written by build.py from config.json.\nreturn {\n"
-        + "".join(f"    {k} = {lua_str(v)},\n" for k, v in
-                  (("name", CFG["name"]), ("id", CFG["id"]), ("version", CFG["version"]),
-                   ("tagline", CFG["tagline"]), ("repo", CFG["repo"]), ("credits", "\n".join(credits))))
-        + "}\n", encoding="utf-8")
+    (app / "frontend/folyux_info.lua").write_text(info_lua("\n".join(credits)), encoding="utf-8")
     (app / "NOTICE-FOLYUX.txt").write_text("\n".join(notice) + "\n", encoding="utf-8")
+
+
+def plain(app, downloads, version, manga):
+    """KOReader as it comes, with the add-on unzipped into it, the way an owner of a Kobo does it."""
+    entry = CFG["koreader"]["linux"] if version == CFG["koreader"]["version"] else CFG["koreader"]["plain"].get(version)
+    linux_app(app, downloads, entry or fail(f"config.json has no KOReader {version} for plain"))
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "addon.zip"
+        addon(archive)
+        dest = app / "plugins" / f"{CFG['id']}.koplugin"
+        dest.mkdir()
+        unzip(archive, dest, dest.name)
+    for name, plugin in CFG["plugins"].items() if manga else ():
+        dest = app / "plugins" / f"{name}.koplugin"
+        dest.mkdir()
+        # The same releases without our patches. Where the Kindle's Rakuyomi can't run on a PC, its desktop build stands in.
+        unzip(checked(downloads, CFG["plain_manga"].get(name, plugin)), dest, dest.name)
 
 
 def seed(app, userdata):
@@ -172,25 +215,37 @@ def small(old, new, out):
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("target", choices=("kindle", "linux", "small"))
+    a.add_argument("target", choices=("kindle", "linux", "small", "addon", "plain"))
     a.add_argument("--old", type=Path, help="small: the install file of the version to update from")
     a.add_argument("--new", type=Path, help="small: the install file of the new version")
     a.add_argument("--downloads", type=Path, default=ROOT / "downloads")
     a.add_argument("--out", type=Path, default=ROOT / "dist")
     a.add_argument("--userdata", type=Path)
+    a.add_argument("--koreader", default=CFG["koreader"]["version"], help="plain: the KOReader version")
+    a.add_argument("--with-manga", action="store_true", help="plain: with Rakuyomi, Comic Reader and LeadingMangaZoom as they come")
     a = a.parse_args()
     if a.target == "small":
         if not a.old or not a.new:
             fail("small needs --old and --new")
         return small(a.old, a.new, a.out)
     print(f"{CFG['name']} {CFG['version']} for {a.target}")
+    if a.target == "addon":
+        a.out.mkdir(parents=True, exist_ok=True)
+        path = a.out / f"{CFG['id']}-koreader-plugin.zip"
+        count = addon(path)
+        print(f"  {path.name}: {count} files, {path.stat().st_size / 1e3:.0f} KB, sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
+        return
     with tempfile.TemporaryDirectory() as tmp:
         app = Path(tmp) / CFG["id"]
         app.mkdir()
-        assemble(app, a.downloads, a.target)
-        if a.target == "linux":
+        if a.target == "plain":
+            plain(app, a.downloads, a.koreader, a.with_manga)
+        else:
+            assemble(app, a.downloads, a.target)
+        if a.target in ("linux", "plain"):
             if a.out.exists():
-                if not (a.out / "frontend/folyux_info.lua").exists():
+                mark = "frontend/folyux_info.lua" if a.target == "linux" else f"plugins/{CFG['id']}.koplugin/folyux_info.lua"
+                if not (a.out / mark).exists():
                     fail(f"{a.out} exists and is not a {CFG['name']} build")
                 shutil.rmtree(a.out)
             shutil.copytree(app, a.out, symlinks=True)

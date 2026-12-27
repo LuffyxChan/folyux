@@ -2,17 +2,21 @@
 Looks on GitHub for a newer version and downloads it when asked.
 
 Nothing is installed here: the finished file is put where the launcher expects it, and the launcher
-installs it at the next start. The file is only accepted from GitHub, over a connection whose
-certificate was checked, and with the checksum that GitHub gives for it.
+installs it at the next start. The add-on in KOReader has no launcher: its file is unpacked, and
+folyux_swap.lua puts it in place at the next start. The file is only accepted from GitHub, over a
+connection whose certificate was checked, and with the checksum that GitHub gives for it.
 ]]
 local Device = require("device")
 local UIManager = require("ui/uimanager")
 local lfs = require("libs/libkoreader-lfs")
-local info = require("folyux_info")
+local Build = require("folyux_build")
 local Prefs = require("folyux_prefs")
+local info = Build.info
+local Swap = Build.way == "addon" and require("folyux_swap") -- only the add-on has it
 
 local Update = {
-    base = Device:isKindle() and "/mnt/us" or nil, -- the launcher's folder. Elsewhere there is no launcher, so no updates.
+    -- The launcher's folder, or KOReader's for the add-on. Without a way to install them, no updates.
+    base = Build.way == "launcher" and "/mnt/us" or Swap and require("datastorage"):getDataDir() or nil,
     address = "https://api.github.com/repos/" .. info.repo .. "/releases/latest",
     list = "https://api.github.com/repos/" .. info.repo .. "/releases?per_page=10", -- with the test versions
     files = "https://github.com/" .. info.repo .. "/releases/download/",
@@ -26,19 +30,9 @@ function Update.allowed(host)
     return host == "api.github.com" or host == "github.com" or host:match("^[%w-]+%.githubusercontent%.com$") ~= nil
 end
 
--- 1.3.0-test2 comes after 1.3.0-test1 and before 1.3.0.
-local function numbers(version)
-    local a, b, c, rest = tostring(version):match("^v?(%d+)%.(%d+)%.(%d+)(.*)$")
-    if not a then return end
-    local whole = tonumber(a) * 1e6 + tonumber(b) * 1e3 + tonumber(c)
-    if rest == "" then return whole end
-    local test = rest:match("^%-test(%d%d?)$")
-    if test then return whole - 1 + (tonumber(test) + 1) / 1000, true end
-end
-
 function Update.newer(version)
-    local new, test = numbers(version)
-    return new ~= nil and new > numbers(info.version) and (not test or Prefs.get("test_versions"))
+    local new, test = Build.numbers(version)
+    return new ~= nil and new > Build.numbers(info.version) and (not test or Prefs.get("test_versions"))
 end
 
 -- The newer version that was found, or nil.
@@ -46,31 +40,45 @@ function Update.found()
     local found = Prefs.get("update")
     if not Update.base or not found or not Update.newer(found.version) then return end
     if found.small and found.from ~= info.version then return end -- another version was installed since: ask again
+    if (found.addon == true) ~= (Swap ~= false) then return end -- from settings that were copied from the other kind of build
     return found
 end
 
-function Update.package() return Update.base .. "/" .. info.id .. "-install.tar" end
+function Update.package()
+    if Swap then return Update.base .. "/cache/folyux-update.zip" end -- only until it is unpacked
+    return Update.base .. "/" .. info.id .. "-install.tar"
+end
 
 local function part() return require("datastorage"):getDataDir() .. "/cache/folyux-update.part" end
 
 -- Whether the found version is downloaded and waits for the next start.
 function Update.ready()
     local found = Update.found()
+    if Swap then return found ~= nil and Swap.waiting() == found.version end
     return found ~= nil and Prefs.get("update_ready") == found.version and lfs.attributes(Update.package(), "size") == found.size
 end
 
 -- Test versions are only offered where they were asked for. What was found before does not count any more.
 function Update.setTests(on)
     Update.stop()
-    if not on and Update.ready() then os.remove(Update.package()) end -- it could be a test version
+    if not on and Swap then Swap.forget()
+    elseif not on and Update.ready() then os.remove(Update.package()) end -- it could be a test version
     Prefs.set("test_versions", on)
     Prefs.set("update", nil)
     Prefs.set("update_day", nil)
     Update.problem, Update.tried = nil, nil
 end
 
+-- Why the last start did not put the add-on's update in place, or nil. seen: it is on the screen now, and not said again.
+function Update.failed(seen)
+    local why = Swap and G_reader_settings:readSetting("folyux_update_problem")
+    if why and seen then G_reader_settings:delSetting("folyux_update_problem") end
+    return why or nil
+end
+
 -- For the home screen.
 function Update.note()
+    if Update.failed() then return "Update failed" end
     if not Update.found() then return end
     return Update.ready() and "Update ready" or "Update available"
 end
@@ -146,11 +154,11 @@ local function usable(release, tests)
             end
         end
     end
-    -- Only what changed since this very version, or else everything.
-    local small = file(info.id .. "-update-" .. info.version .. ".tar")
-    local found = small or file(info.id .. "-install.tar")
+    -- Only what changed since this very version, or else everything. The add-on has its own file, and never takes one of these.
+    local small = not Swap and file(info.id .. "-update-" .. info.version .. ".tar") or nil
+    local found = small or file(info.id .. (Swap and "-koreader-plugin.zip" or "-install.tar"))
     if not found then return end
-    found.small, found.from = small ~= nil, info.version
+    found.small, found.from, found.addon = small ~= nil, info.version, Swap and true or nil
     found.version = release.tag_name:gsub("^v", "")
     found.notes = Update.notes(type(release.body) == "string" and release.body or "")
     return found
@@ -179,7 +187,7 @@ function Update.ask()
     local best
     for _, one in ipairs(tests and release or { release }) do
         local found = usable(one, tests)
-        if found and (not best or numbers(found.version) > numbers(best.version)) then best = found end
+        if found and (not best or Build.numbers(found.version) > Build.numbers(best.version)) then best = found end
     end
     return best or {}
 end
@@ -215,11 +223,12 @@ end
 -- ---- In the app ---------------------------------------------------------------------------------
 
 local function words(why)
+    if why:find("^bad package") then return "The downloaded file can't be used, so it was deleted. Your version stays as it is." end
     if why:find("checksum") or why:find("too large") then return "The downloaded file was not complete, so it was deleted. Please try again." end
-    if why:find("cannot write") then return "The file could not be saved. Is the Kindle full?" end
-    if why:find("certificate") then return "The connection to GitHub is not safe, so nothing was downloaded. Is the Kindle's date right?" end
+    if why:find("cannot write") then return "The file could not be saved. Is the " .. Build.device .. " full?" end
+    if why:find("certificate") then return "The connection to GitHub is not safe, so nothing was downloaded. Is the " .. Build.device .. "'s date right?" end
     if why:find("^answer") then return "GitHub did not give a usable answer. Please try again later." end
-    return "GitHub could not be reached. Is the Kindle connected to the internet?"
+    return "GitHub could not be reached. Is the " .. Build.device .. " connected to the internet?"
 end
 
 -- Runs a job in another process, so that the screen never waits. tick: called while it runs.
@@ -243,8 +252,8 @@ local function start(state, run, done, tick)
         end
         local ok, result = pcall(require("json").decode, ffiUtil.readAllFromFD(fd))
         Update.fd = nil
-        Update.stop()
         result = ok and type(result) == "table" and result or { problem = "stopped" }
+        Update.stop(result.done)
         if result.problem then
             logger.warn("Folyux: update:", result.problem)
             Update.problem = words(result.problem)
@@ -254,8 +263,8 @@ local function start(state, run, done, tick)
     UIManager:scheduleIn(0.3, Update.look)
 end
 
--- Ends what is running. Also called when the app closes or the Kindle goes to sleep.
-function Update.stop()
+-- Ends what is running. Also called when the app closes or the Kindle goes to sleep. done: it had ended well by itself.
+function Update.stop(done)
     if not Update.pid then return end
     local ffiUtil = require("ffi/util")
     UIManager:unschedule(Update.look)
@@ -266,6 +275,10 @@ function Update.stop()
     if Update.state == "loading" then
         require("pluginshare").pause_auto_suspend = Update.paused
         os.remove(part())
+        if Swap and not done then -- it can have come as far as unpacking
+            os.remove(Update.package())
+            Swap.forget()
+        end
     end
     Update.state, Update.pid, Update.fd, Update.look = nil, nil, nil, nil
 end
@@ -307,16 +320,19 @@ function Update.load(show)
     if Update.state or not found then return end
     -- Room for the file, and for the new program files while the old ones are still there.
     local free = require("util").diskUsage(Update.base).available
-    local room = found.small and 5 or 60
+    local room = (found.small or Swap) and 5 or 60
     if free and free < found.size + room * 1024 * 1024 then
-        Update.problem = string.format("Not enough space. Please free about %d MB on the Kindle first.", math.ceil((found.size - free) / 1024 / 1024) + room)
+        Update.problem = string.format("Not enough space. Please free about %d MB on the " .. Build.device .. " first.", math.ceil((found.size - free) / 1024 / 1024) + room)
         return show()
     end
     Update.percent = 0
     local to, package = part(), Update.package()
     local share = require("pluginshare")
     Update.paused = share.pause_auto_suspend
-    start("loading", function() return Update.fetchFile(found, to, package) end, function(result)
+    start("loading", function()
+        local result = Update.fetchFile(found, to, package)
+        return Swap and result.done and Swap.unpack(package, found.version) or result
+    end, function(result)
         if result and result.done then Prefs.set("update_ready", found.version) end
         show()
     end, function()

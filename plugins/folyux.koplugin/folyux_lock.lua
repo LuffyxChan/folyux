@@ -238,9 +238,11 @@ end
 -- From the settings. done() is called after a change.
 function Lock.settings(done)
     if not Prefs.get("pin") then
+        local device = require("folyux_build").device
+        local where = device == "Kindle" and "next to the documents folder" or device == "Kobo" and "in the top folder of the Kobo" or "in your home folder"
         return UIManager:show(require("ui/widget/confirmbox"):new{
             text = "The PIN keeps curious people out of Folyux. Someone who connects a cable can still see your files.\n\n"
-                .. "If you forget it: connect to a computer and make an empty file next to the documents folder, with this name:\n" .. Lock.FORGOT
+                .. "If you forget it: connect to a computer and make an empty file " .. where .. ", with this name:\n" .. Lock.FORGOT
                 .. "\nThe PIN is then removed the next time Folyux starts or wakes up.",
             ok_text = "Choose a PIN", ok_callback = function() choose(done) end,
         })

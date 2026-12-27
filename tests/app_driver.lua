@@ -326,6 +326,15 @@ local function cheers()
     ok("no estimate over a year away", done(40000) == nil) ok("nor without a pace", Stats.doneBy(100) == nil)
 end
 local function dayCell() return "day" .. os.date("*t").day end
+-- make_library.py finished its three books 2, 3 and 10 days ago, their numbers in books.txt. Early in January
+-- some of those days are in last year.
+local function finishedThisYear()
+    local n = 0
+    for _, ago in ipairs{ 2, 3, 10 } do
+        if os.date("%Y", os.time() - ago * 86400) == os.date("%Y") then n = n + 1 end
+    end
+    return n
+end
 S.stats = {
     function() atHome() end, wait, wait,
     function() cell("today") end,
@@ -333,7 +342,7 @@ S.stats = {
         ok("cheers the streak", said("Your longest streak yet: 6 days.")) ok("shows the best streak", said("best 6")) ok("and yesterday", said("yesterday 22 min"))
         ok("says when the book will be done", said("At your pace, done")) ok("totals the week", said("2 h 32 min"))
         local Stats = require("folyux_stats") local d = Stats.dashboard()
-        ok("totals", d.today == 38 * 66 and d.yesterday == 20 * 66 and d.week == 138 * 66 and d.before == 0 and d.year_seconds >= d.today and d.finished == 3, d.week)
+        ok("totals", d.today == 38 * 66 and d.yesterday == 20 * 66 and d.week == 138 * 66 and d.before == 0 and d.year_seconds >= d.today and d.finished == finishedThisYear(), d.week .. " " .. d.finished)
         ok("pace over two weeks", d.pace == 138 * 66 / 14, d.pace)
         cheers()
         statsDb(function(_, read) for ago = 20, 29 do read(2, ago) end end)
@@ -813,7 +822,7 @@ S.library = {
         ok("last read book comes first", first and first.title == "Pride and Prejudice" and first.author == "Jane Austen", first and first.title)
         ok("time left is shown", has_time_left())
         local stats = require("folyux_stats").short()
-        ok("read today", stats.today == 38 * 66, stats.today) ok("days in a row", stats.streak == 6, stats.streak) ok("finished this year", stats.finished == 3, stats.finished)
+        ok("read today", stats.today == 38 * 66, stats.today) ok("days in a row", stats.streak == 6, stats.streak) ok("finished this year", stats.finished == finishedThisYear(), stats.finished)
         shot("home") fits() cell("goal") end,
     function() ok("goal can be set", top().callback ~= nil) top().callback({ value = 20 }) UIManager:close(top()) end,
     function() ok("goal is kept", require("folyux_prefs").get("goal") == 20) cell("tab_library") end,
@@ -842,7 +851,7 @@ S.library = {
     function() hold("book1") end,
     function() ok("holding a book offers more", top().buttons and #top().buttons == 5) shot("book-menu") pick(3)() end, wait, wait,
     function() ok("marked as finished", library():items()[1].status == "complete", library():items()[1].status)
-        ok("counts for the goal", require("folyux_stats").short().finished == 4, require("folyux_stats").short().finished)
+        ok("counts for the goal", require("folyux_stats").short().finished == finishedThisYear() + 1, require("folyux_stats").short().finished)
         os.remove(library():items()[2].file) top():onShow() end, wait, wait, wait,
     function() has(14, "a deleted book disappears") UIManager:broadcastEvent(Event:new("SetRotationMode", 1)) end, wait,
     function() ok("sideways", sideways()) is("folyux_home", "stays open when turned") ok("fills the turned screen", top().dimen.w == Screen:getWidth()) shot("sideways") fits() cell("tab_home") end,
@@ -1477,4 +1486,13 @@ local function nxt()
     if not good then ok("step " .. n, false, err) end
     UIManager:scheduleIn(pace, nxt)
 end
-UIManager:scheduleIn(4, nxt)
+-- Counted from when a book or the file manager is open: on a busy computer that alone can take longer than these 4 s,
+-- and an overdue first step would come before what the app still does right after opening.
+local tries = 0
+local function begin()
+    tries = tries + 1
+    local Reader, Files = package.loaded["apps/reader/readerui"], package.loaded["apps/filemanager/filemanager"]
+    if tries < 300 and not (Reader and Reader.instance or Files and Files.instance) then return UIManager:scheduleIn(0.1, begin) end
+    UIManager:scheduleIn(4, nxt)
+end
+UIManager:nextTick(begin)

@@ -1,10 +1,12 @@
 -- "Updates": what is installed, what is new, and the button to get it.
+local Device = require("device")
 local Event = require("ui/event")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
 local Page = require("folyux_page")
 local UI = require("folyux_ui")
 local Update = require("folyux_update")
+local Build = require("folyux_build")
 
 local UpdatePage = Page:extend{ name = "folyux_updatepage", title = "Updates" }
 
@@ -13,17 +15,18 @@ local function megabytes(size) return string.format("%d MB", math.ceil(size / 10
 function UpdatePage:check()
     require("ui/network/manager"):runWhenConnected(function()
         if self.closed then return end
+        self.failed = nil
         Update.check(function() self:refresh() end)
         self:refresh()
     end)
 end
 
 function UpdatePage:opened()
-    if not Update.state and not Update.ready() then self:check() end
+    if not Update.state and not Update.ready() and not self.failed then self:check() end
 end
 
 function UpdatePage:build(width, height)
-    local px, info = UI.px, require("folyux_info")
+    local px, info = UI.px, Build.info
     local found = Update.found()
     local small = math.min(width, px(260))
     local column = { UI.gap(20) }
@@ -35,7 +38,15 @@ function UpdatePage:build(width, height)
     local function text(words, size, lines) add(UI.lines(words, "serif", size or 17, width, lines or 6)) end
 
     add(UI.text(found and info.name .. " " .. found.version or info.name .. " " .. info.version, "bold", 26, width), UI.gap(4))
-    if Update.ready() then
+    local problem = self.failed or Update.problem
+    if Update.ready() and Build.way == "addon" then
+        local restart = Device:canRestart()
+        text("Downloaded and ready. Restart KOReader to install it. Your books and settings stay.")
+        button("finish", restart and "Restart KOReader" or "Close KOReader", function()
+            self:closeAll()
+            UIManager:broadcastEvent(Event:new(restart and "Restart" or "Exit"))
+        end)
+    elseif Update.ready() then
         text("Downloaded and ready. Close Folyux and open it again to install it. That start takes " .. (found.small and "a moment" or "about half a minute")
             .. " longer. Your books and settings stay.")
         button("finish", "Close Folyux", function()
@@ -55,17 +66,17 @@ function UpdatePage:build(width, height)
     else
         if found then
             add(UI.text("You have " .. info.version .. "  ·  " .. megabytes(found.size) .. " to download", "sans", 14, width, UI.GRAY))
-        elseif not Update.problem and require("folyux_prefs").get("update_day") then
+        elseif not problem and require("folyux_prefs").get("update_day") then
             text("You have the newest version.")
         end
-        if Update.problem then
+        if problem then
             add(UI.gap(14))
-            text(Update.problem)
+            text(problem)
         end
         if found then
             button("load", "Update", function() self:load() end)
         else
-            button("check", Update.problem and "Try again" or "Check for updates", function() self:check() end)
+            button("check", problem and "Try again" or "Check for updates", function() self:check() end)
         end
         if found and found.notes ~= "" then
             local used = 0
@@ -81,7 +92,9 @@ end
 
 function UpdatePage:load()
     require("ui/network/manager"):runWhenConnected(function()
-        if not self.closed then Update.load(function() self:refresh() end) end
+        if self.closed then return end
+        self.failed = nil
+        Update.load(function() self:refresh() end)
     end)
 end
 
@@ -100,7 +113,7 @@ function UpdatePage:closeAll() self:leave(Page.closeAll) end
 function UpdatePage:onSuspend()
     if Update.state ~= "loading" then return end
     Update.stop()
-    Update.problem = "The download stopped because the Kindle went to sleep."
+    Update.problem = "The download stopped because the " .. Build.device .. " went to sleep."
     self:refresh()
 end
 
@@ -109,6 +122,11 @@ function UpdatePage:onCloseWidget()
     Update.stop()
 end
 
-function UpdatePage.open(parent) return Page.show(UpdatePage, { parent = parent }) end
+function UpdatePage.open(parent)
+    local page = Page.show(UpdatePage, { parent = parent, failed = Update.failed(true) })
+    local home = page.failed and require("folyux_home").instance
+    if home then home:refresh() end -- it said so too
+    return page
+end
 
 return UpdatePage

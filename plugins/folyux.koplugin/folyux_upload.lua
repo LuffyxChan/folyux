@@ -8,6 +8,7 @@ or deletes anything.
 local lfs = require("libs/libkoreader-lfs")
 local socket = require("socket")
 local Kinds = require("folyux_kinds")
+local device = require("folyux_build").device
 
 local Upload = {}
 
@@ -48,7 +49,7 @@ function Upload.check(o, name, to, size)
     local path = folder .. "/" .. name
     if lfs.attributes(path, "mode") then return nil, 409, "A file with this name is already there." end
     local free = o.free and o.free()
-    if free and size + SPARE > free then return nil, 507, "There is not enough space on the Kindle." end
+    if free and size + SPARE > free then return nil, 507, "There is not enough space on the " .. device .. "." end
     return path, name, kind == "manga" and "Manga" or "Books"
 end
 
@@ -70,7 +71,7 @@ function add(f){var li=document.createElement('li'),s=document.createElement('sp
 q.push({f:f,s:s,t:document.querySelector('[name=t]:checked').value})}
 function next(){if(busy||!q.length)return;busy=true;var j=q.shift(),a='?to='+j.t+'&size='+j.f.size+'&name='+encodeURIComponent(j.f.name);
 function end(t){j.s.textContent=t;busy=false;next()}
-var c=new XMLHttpRequest();c.open('GET','check'+a);c.onerror=function(){end('No connection to the Kindle. Is the page on it still open?')};
+var c=new XMLHttpRequest();c.open('GET','check'+a);c.onerror=function(){end('No connection to the ]] .. device .. [[. Is the page on it still open?')};
 c.onload=function(){if(c.status!=200)return end(c.responseText);var x=new XMLHttpRequest(),p=document.createElement('progress');p.max=j.f.size;j.s.textContent='Sending';j.s.appendChild(p);
 x.open('PUT','file'+a);x.upload.onprogress=function(e){p.value=e.loaded};x.onerror=function(){end('The connection was interrupted. Choose the file again.')};
 x.onload=function(){end(x.responseText)};x.send(j.f)};c.send()}
@@ -100,7 +101,7 @@ local function save(o, client, path, size, name)
             if not out:write(data) or left == 0 and not out:flush() then
                 out:close()
                 os.remove(part)
-                return false, 507, "There is not enough space on the Kindle."
+                return false, 507, "There is not enough space on the " .. device .. "."
             end
         end
         if err then
